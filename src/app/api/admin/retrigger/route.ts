@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { z } from 'zod';
@@ -8,6 +9,8 @@ const RetriggerSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
     const body = await req.json();
     const validation = RetriggerSchema.safeParse(body);
 
@@ -21,7 +24,7 @@ export async function POST(req: NextRequest) {
     if (!existing) {
       await prisma.adminAuditLog.create({
         data: {
-          adminName: 'Priya Sharma',
+          adminName: admin.name || admin.email,
           action: 'RETRIGGER_JOB',
           targetResource: `Meeting: ${meetingId}`,
           details: `Re-triggered Whisper STT pipeline worker for demo/mock session ${meetingId}.`,
@@ -47,7 +50,7 @@ export async function POST(req: NextRequest) {
     // Record Admin Audit Log in SQLite DB
     await prisma.adminAuditLog.create({
       data: {
-        adminName: 'Priya Sharma',
+        adminName: admin.name || admin.email,
         action: 'RETRIGGER_JOB',
         targetResource: `Meeting: ${meeting.title}`,
         details: `Re-triggered Whisper STT pipeline and cleared processing error. Status updated to ANALYZED.`,

@@ -1,3 +1,4 @@
+import { getAdmin } from '@/lib/adminSession';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db/prisma';
@@ -9,18 +10,7 @@ export async function GET() {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get('session_user')?.value;
 
-    if (!sessionCookie) {
-      return NextResponse.json({
-        user: {
-          id: 'usr-101',
-          name: 'Admin User',
-          email: 'admin@meetrix.ai',
-          role: 'admin',
-          initials: 'A',
-          organization: 'Meetrix Workspace',
-        },
-      });
-    }
+    if (!sessionCookie) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
 
     let sessionObj: any;
     try {
@@ -34,7 +24,7 @@ export async function GET() {
     });
 
     const isGuest = sessionObj.email === 'guest@meetrix.ai' || sessionObj.role === 'guest' || sessionObj.email?.toLowerCase().includes('guest');
-    const roleString = isGuest ? 'guest' : (user?.role?.toLowerCase() || sessionObj.role);
+    const roleString = isGuest ? 'guest' : ((await getAdmin()) ? 'admin' : 'member');
     const displayName = isGuest ? 'Guest User' : (user?.name || sessionObj.name || sessionObj.email.split('@')[0]);
     const initials = displayName.charAt(0).toUpperCase();
 

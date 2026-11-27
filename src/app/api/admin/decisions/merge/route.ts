@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { z } from 'zod';
@@ -9,6 +10,8 @@ const MergeDecisionSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
     const body = await req.json();
     const validation = MergeDecisionSchema.safeParse(body);
 
@@ -39,7 +42,7 @@ export async function POST(req: NextRequest) {
     // 3. Record Admin Audit Log
     await prisma.adminAuditLog.create({
       data: {
-        adminName: 'Priya Sharma',
+        adminName: admin.name || admin.email,
         action: 'MERGE_DECISION',
         targetResource: `Primary Decision: ${primary.title}`,
         details: `Merged duplicate decision "${secondary.title}" (ID: ${secondary.id}) into "${primary.title}". Reassigned action items and deleted duplicate.`,

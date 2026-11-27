@@ -32,10 +32,10 @@ export function Header() {
   const { t } = useI18n();
 
   const [user, setUser] = useState({
-    name: 'Admin User',
-    email: 'admin@meetrix.ai',
-    role: 'admin',
-    initials: 'A',
+    name: 'Workspace user',
+    email: '',
+    role: 'member',
+    initials: 'M',
     organization: 'Meetrix Workspace',
   });
 

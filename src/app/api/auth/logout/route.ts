@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { adminCookie } from '@/lib/adminSession';
 
 export async function POST() {
   const response = NextResponse.json({ success: true });
@@ -10,5 +11,6 @@ export async function POST() {
     maxAge: 0,
   });
 
+  response.cookies.delete(adminCookie);
   return response;
 }

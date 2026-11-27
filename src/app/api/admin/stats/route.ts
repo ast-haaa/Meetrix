@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 
@@ -5,6 +6,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
     // 1. Fetch Users & Teams
     const users = await prisma.user.findMany({
       include: {

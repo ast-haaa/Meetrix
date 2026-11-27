@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Bot, X, Send, Sparkles } from 'lucide-react';
 
 interface ChatMessage {
@@ -9,6 +10,7 @@ interface ChatMessage {
 }
 
 export function MeetingAssistantWidget() {
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -18,6 +20,8 @@ export function MeetingAssistantWidget() {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

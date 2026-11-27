@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
+import { adminCookie, adminMaxAge, createAdminSession, matchesAdminPassword } from '@/lib/adminSession';
 
 export async function POST(request: Request) {
   try {
@@ -26,13 +27,17 @@ export async function POST(request: Request) {
       id: isGuestUser ? 'usr-guest' : 'usr-101',
       email: email,
       name: isGuestUser ? 'Guest User' : (name || email.split('@')[0]),
-      role: isGuestUser ? 'guest' : (isInitialAdminEmail ? 'admin' : 'member'),
+      role: isGuestUser ? 'guest' : 'member',
     };
 
     try {
       let user = await prisma.user.findUnique({
         where: { email },
       });
+
+      if (!isGuestUser && (isInitialAdminEmail || user?.role === 'ADMIN') && !matchesAdminPassword(password)) {
+        return NextResponse.json({ error: 'Invalid administrator credentials' }, { status: 401 });
+      }
 
       if (!user) {
         let org = await prisma.organization.findFirst();
@@ -104,6 +109,18 @@ export async function POST(request: Request) {
       maxAge: 60 * 60 * 24 * 7,
       sameSite: 'lax',
     });
+
+    if (isAdminUser) {
+      response.cookies.set(adminCookie, createAdminSession(userData.id), {
+        httpOnly: true,
+        secure: new URL(request.url).protocol === 'https:',
+        sameSite: 'strict',
+        path: '/',
+        maxAge: adminMaxAge,
+      });
+    } else {
+      response.cookies.delete(adminCookie);
+    }
 
     return response;
   } catch (error: any) {

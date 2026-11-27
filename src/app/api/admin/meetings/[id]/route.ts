@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 
@@ -6,6 +7,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
     const { id } = await params;
 
     // Check if meeting exists

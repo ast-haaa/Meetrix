@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { z } from 'zod';
@@ -8,6 +9,8 @@ const RevokeIntegrationSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
     const body = await req.json();
     const validation = RevokeIntegrationSchema.safeParse(body);
 
@@ -30,7 +33,7 @@ export async function POST(req: NextRequest) {
     // Record Admin Audit Log
     await prisma.adminAuditLog.create({
       data: {
-        adminName: 'Priya Sharma',
+        adminName: admin.name || admin.email,
         action: 'REVOKE_INTEGRATION',
         targetResource: `Provider: ${provider}`,
         details: `Revoked ${provider} integration credentials and disabled webhook dispatcher across organization.`,

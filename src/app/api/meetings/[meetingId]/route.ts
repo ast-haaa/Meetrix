@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { MOCK_MEETINGS } from '@/lib/mockData';
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ meet
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ meetingId: string }> }) {
   try {
+    if (!(await getAdmin())) return adminDenied();
     const { meetingId } = await params;
 
     const existing = await prisma.meeting.findUnique({ where: { id: meetingId } });
