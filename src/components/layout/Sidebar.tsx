@@ -9,7 +9,6 @@ import {
   GitCommit,
   CheckSquare,
   Award,
-  Settings2,
   ShieldCheck,
   Zap,
   Radio,
@@ -36,19 +35,7 @@ export function Sidebar() {
           setUserName(data.user.name || '');
         }
       })
-      .catch(() => {
-        try {
-          const cookies = document.cookie.split('; ');
-          const sessionCookie = cookies.find((c) => c.startsWith('session_user='));
-          if (sessionCookie) {
-            const val = decodeURIComponent(sessionCookie.split('=')[1]);
-            const userObj = JSON.parse(val);
-            setUserRole(userObj.role || 'member');
-            setUserEmail(userObj.email || '');
-            setUserName(userObj.name || '');
-          }
-        } catch {}
-      });
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -82,17 +69,9 @@ export function Sidebar() {
       href: '/admin/dashboard',
       icon: ShieldCheck,
       color: '#7C3AED',
-      badge: '★',
-      badgeVariant: 'violet',
     });
   }
 
-  navItems.push({
-    name: 'Integrations',
-    href: '/settings/integrations',
-    icon: Settings2,
-    color: '#64748B',
-  });
 
   return (
     <aside

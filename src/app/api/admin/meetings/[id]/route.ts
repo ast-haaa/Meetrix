@@ -21,9 +21,17 @@ export async function DELETE(
     }
 
     // Delete meeting with cascading deletes on related tables
-    await prisma.meeting.delete({
-      where: { id },
-    });
+    await prisma.$transaction([
+      prisma.meeting.delete({ where: { id } }),
+      prisma.adminAuditLog.create({
+        data: {
+          adminName: admin.name || admin.email,
+          action: 'DELETE_MEETING',
+          targetResource: existingMeeting.title,
+          details: 'Deleted the meeting and its related records.',
+        },
+      }),
+    ]);
 
     console.log(`[API DELETE /api/admin/meetings/${id}] Real database deletion completed.`);
 

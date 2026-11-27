@@ -243,7 +243,7 @@ export default function HomePage() {
         {/* Tech Pill Badge */}
         <div className="inline-flex items-center space-x-2.5 px-4 py-1.5 rounded-full bg-white/90 backdrop-blur-xl border border-white text-xs font-mono font-bold text-[#3730A3] shadow-md animate-float-slow">
           <Sparkles className="w-3.5 h-3.5 text-[#4F46E5] animate-pulse" />
-          <span>MEETRIX AI v2.4 • DIARIZED DECISION ENGINE</span>
+         
         </div>
 
         {/* Hero Title */}
@@ -837,7 +837,6 @@ export default function HomePage() {
             <a href="#accountability" className="hover:text-[#4F46E5] transition">Team Reliability</a>
             <Link href="/dashboard" className="hover:text-[#4F46E5] transition">Dashboard</Link>
           </div>
-          <p>© 2026 Meetrix AI Inc. Authoritative Decision & Owner Accountability Engine.</p>
         </div>
       </footer>
 

@@ -1,3 +1,4 @@
+import { adminDenied, getAdmin } from '@/lib/adminSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { encryptText, decryptText, maskSecret } from '@/lib/crypto';
@@ -15,6 +16,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    if (!(await getAdmin())) return adminDenied();
     let org = await prisma.organization.findFirst();
     if (!org) {
       return NextResponse.json({ slack: null, jira: null });
@@ -57,6 +59,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!(await getAdmin())) return adminDenied();
     const body = await req.json();
     const validation = IntegrationConfigSchema.safeParse(body);
 

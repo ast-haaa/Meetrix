@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     }
 
     const configuredAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-    const isInitialAdminEmail = (configuredAdminEmail && email === configuredAdminEmail) || email === 'admin@meetrix.ai';
+    const isInitialAdminEmail = email === (configuredAdminEmail || 'admin@meetrix.ai');
     const isGuestUser = email === 'guest@meetrix.ai' || email.toLowerCase().includes('guest');
 
     let userData = {
@@ -91,6 +91,7 @@ export async function POST(request: Request) {
         role: isGuestUser ? 'guest' : user.role.toLowerCase(),
       };
     } catch (dbErr) {
+      if (isInitialAdminEmail) return NextResponse.json({ error: 'Admin sign-in is unavailable' }, { status: 503 });
       console.warn('Prisma DB lookup warning, proceeding with session auth:', dbErr);
     }
 

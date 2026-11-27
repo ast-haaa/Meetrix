@@ -57,3 +57,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ## 🔒 Guest Demo Mode
 
 Don't have credentials ready? Click **"Enter as Guest"** in the top navigation panel to explore all features, live audio recording, decision tracking, and analytics with instant demo access.
+
+### Administrator sign-in
+
+Set a strong `ADMIN_PASSWORD` in the server environment and optionally set `ADMIN_EMAIL` (defaults to `admin@meetrix.ai`). Restart the app after changing these values. Sign in again to receive the administrator session. Members and guests use `/dashboard`, and administrators land at `/admin/dashboard`.

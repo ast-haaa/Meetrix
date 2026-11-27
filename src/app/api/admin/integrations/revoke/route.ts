@@ -20,24 +20,28 @@ export async function POST(req: NextRequest) {
 
     const { provider } = validation.data;
 
-    // Update integration setting in DB
-    const updated = await prisma.integrationSetting.updateMany({
-      where: { provider },
-      data: {
-        enabled: false,
-        encryptedWebhookUrl: null,
-        encryptedApiToken: null,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.integrationSetting.updateMany({
+        where: { provider },
+        data: {
+          enabled: false,
+          encryptedWebhookUrl: null,
+          encryptedApiToken: null,
+          encryptedHostUrl: null,
+          encryptedUserEmail: null,
+        },
     });
 
     // Record Admin Audit Log
-    await prisma.adminAuditLog.create({
+    await tx.adminAuditLog.create({
       data: {
         adminName: admin.name || admin.email,
         action: 'REVOKE_INTEGRATION',
         targetResource: `Provider: ${provider}`,
         details: `Revoked ${provider} integration credentials and disabled webhook dispatcher across organization.`,
       },
+    });
+
     });
 
     return NextResponse.json({

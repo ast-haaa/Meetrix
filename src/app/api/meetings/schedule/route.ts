@@ -1,206 +1,125 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
-import { MOCK_MEETINGS, MOCK_ACTION_ITEMS, MOCK_DECISIONS, MOCK_OWNERS } from '@/lib/mockData';
-export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+const taskSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  ownerId: z.string().min(1).optional(),
+  ownerName: z.string().trim().min(1).max(120).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).default('MEDIUM'),
+  dueDate: z.iso.date().optional(),
+  notes: z.string().trim().max(4000).optional(),
+}).refine(task => task.ownerId || task.ownerName, 'An assignee is required');
+
+const scheduleSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(4000).default(''),
+  team: z.string().trim().min(1).max(120).default('Engineering'),
+  scheduledAt: z.iso.datetime({ offset: true }).optional(),
+  durationMinutes: z.number().int().min(1).max(600).default(45),
+  locationOrLink: z.string().trim().max(500).default(''),
+  tasks: z.array(taskSchema).max(50).default([]),
+});
+
+function sessionRole(request: NextRequest) {
+  const session = request.cookies.get('session_user')?.value;
+  if (!session) return null;
   try {
-    const body = await req.json();
-    const {
-      title,
-      description,
-      team = 'Engineering',
-      scheduledAt,
-      durationMinutes = 45,
-      locationOrLink = 'Meetrix Live Room',
-      tasks = [],
-    } = body;
+    const user = JSON.parse(session);
+    if (typeof user.email !== 'string' || !user.email) return null;
+    return user.role === 'guest' || user.email.includes('guest') ? 'guest' : 'member';
+  } catch {
+    return null;
+  }
+}
 
-    if (!title || !title.trim()) {
-      return NextResponse.json({ error: 'Meeting title is required' }, { status: 400 });
-    }
+export async function GET(request: NextRequest) {
+  const role = sessionRole(request);
+  if (!role) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
+  if (role === 'guest') return NextResponse.json({ owners: [] });
+  try {
+    const organization = await prisma.organization.findFirst({ select: { id: true } });
+    const owners = organization ? await prisma.owner.findMany({
+      where: { organizationId: organization.id },
+      select: { id: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    }) : [];
+    return NextResponse.json({ owners });
+  } catch (cause) {
+    console.error('Could not load scheduling assignees', cause);
+    return NextResponse.json({ error: 'Could not load workspace owners.' }, { status: 500 });
+  }
+}
 
-    // Check if guest user
-    const sessionCookie = req.cookies.get('session_user');
-    if (sessionCookie) {
-      try {
-        const user = JSON.parse(decodeURIComponent(sessionCookie.value));
-        if (user.role === 'guest' || user.email?.includes('guest')) {
-          return NextResponse.json(
-            { error: 'Guest mode is view-only. Please log in to create meetings and allot work to team members.' },
-            { status: 403 }
-          );
-        }
-      } catch {}
-    }
+class UnknownAssigneeError extends Error {}
 
-    const meetingDate = scheduledAt ? new Date(scheduledAt) : new Date(Date.now() + 2 * 60 * 60 * 1000);
-    const meetingId = `mtg-${Date.now()}`;
+export async function POST(request: NextRequest) {
+  const role = sessionRole(request);
+  if (!role) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
+  if (role === 'guest') return NextResponse.json({
+    code: 'GUEST_READ_ONLY', error: 'Guest mode is view-only. Sign in to schedule a meeting.',
+  }, { status: 403 });
 
-    // 1. Try writing to Prisma SQLite database if available
-    let createdMeeting: any = null;
-    let targetOrgId: string | undefined;
+  const parsed = scheduleSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Check the meeting details and task assignments.' }, { status: 400 });
+  }
+  const { title, team, description, scheduledAt, durationMinutes, locationOrLink, tasks } = parsed.data;
+  const start = scheduledAt ? new Date(scheduledAt) : new Date(Date.now() + 2 * 60 * 60_000);
 
-    try {
-      const defaultOrg = await prisma.organization.findFirst();
-      if (defaultOrg) {
-        targetOrgId = defaultOrg.id;
-      } else {
-        const newOrg = await prisma.organization.create({
-          data: {
-            name: 'Meetrix Workspace',
-            slug: `workspace-${Date.now()}`,
-          },
-        });
-        targetOrgId = newOrg.id;
-      }
-
-      createdMeeting = await prisma.meeting.create({
+  try {
+    const meeting = await prisma.$transaction(async tx => {
+      const organization = await tx.organization.findFirst() ?? await tx.organization.upsert({
+        where: { slug: 'meetrix-workspace' },
+        update: {},
+        create: { name: 'Meetrix Workspace', slug: 'meetrix-workspace' },
+      });
+      const created = await tx.meeting.create({
         data: {
-          id: meetingId,
-          title: title.trim(),
-          description: description?.trim() || `${team} sync with ${tasks.length} explicit work allotments.`,
-          scheduledAt: meetingDate,
-          durationSeconds: Number(durationMinutes) * 60,
-          organizationId: targetOrgId!,
-          status: 'SCHEDULED',
+          title,
+          description: [description, 'Team: ' + team, 'Location: ' + (locationOrLink || 'Meetrix Live Room')].filter(Boolean).join('\n\n'),
+          scheduledAt: start, durationSeconds: durationMinutes * 60, organizationId: organization.id, status: 'SCHEDULED',
         },
       });
 
-      // Process work allotments / tasks
-      for (let i = 0; i < tasks.length; i++) {
-        const task = tasks[i];
-        if (!task.title?.trim()) continue;
-
-        const ownerName = task.ownerName?.trim() || 'Alex Rivera';
-        
-        // Find or create Owner
-        let owner = await prisma.owner.findFirst({
-          where: { organizationId: targetOrgId, name: ownerName },
-        });
-
-        if (!owner) {
-          owner = await prisma.owner.create({
-            data: {
-              organizationId: targetOrgId!,
-              name: ownerName,
-              email: task.ownerEmail || `${ownerName.toLowerCase().replace(/\s+/g, '.')}@meetrix.ai`,
-            },
-          });
+      for (const task of tasks) {
+        let owner;
+        if (task.ownerId) {
+          owner = await tx.owner.findFirst({ where: { id: task.ownerId, organizationId: organization.id } });
+          if (!owner) throw new UnknownAssigneeError();
+        } else {
+          const name = task.ownerName!;
+          owner = await tx.owner.findFirst({ where: { name, organizationId: organization.id } }) ??
+            await tx.owner.create({ data: { name, organizationId: organization.id } });
         }
-
-        // Create Decision
-        const decision = await prisma.decision.create({
+        const decision = await tx.decision.create({
           data: {
-            originMeetingId: meetingId,
-            title: `Work Allotment: ${task.title.trim()}`,
-            context: `Assigned to ${ownerName} during "${title.trim()}". ${task.notes || ''}`.trim(),
-            status: 'ACTIVE',
+            originMeetingId: created.id, title: 'Work Allotment: ' + task.title, status: 'ACTIVE',
+            context: 'Assigned to ' + owner.name + ' during "' + title + '". ' + (task.notes ?? ''),
             impactScore: task.priority === 'URGENT' ? 5 : task.priority === 'HIGH' ? 4 : 3,
           },
         });
-
-        // Create ActionItem
-        const dueDateParsed = task.dueDate ? new Date(task.dueDate) : new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
-        await prisma.actionItem.create({
+        const defaultDue = new Date(+start + 4 * 86_400_000);
+        await tx.actionItem.create({
           data: {
-            meetingId,
-            decisionId: decision.id,
-            ownerId: owner.id,
-            title: task.title.trim(),
-            description: task.notes || `Owner: ${ownerName} • Priority: ${task.priority || 'MEDIUM'}`,
-            status: 'OPEN',
-            priority: task.priority || 'MEDIUM',
-            dueDate: dueDateParsed,
+            meetingId: created.id, decisionId: decision.id, ownerId: owner.id, assigneeId: owner.userId, title: task.title,
+            description: task.notes || undefined, priority: task.priority, status: 'OPEN',
+            dueDate: task.dueDate ? new Date(task.dueDate) : defaultDue,
           },
         });
       }
-    } catch (dbErr: any) {
-      console.warn('[API POST /api/meetings/schedule] Prisma write error, fallback to mock store:', dbErr.message);
+      return created;
+    }, { timeout: 15000 });
+
+    return NextResponse.json({
+      success: true, meetingId: meeting.id, meeting, tasksCreated: tasks.length,
+      message: 'Meeting scheduled successfully.',
+    }, { status: 201 });
+  } catch (cause) {
+    if (cause instanceof UnknownAssigneeError) {
+      return NextResponse.json({ error: 'A selected assignee is no longer available. Reload the form and choose another owner.' }, { status: 400 });
     }
-
-    // 2. Also update in-memory mock data so the app displays it immediately everywhere
-    const newMockMeeting: any = {
-      id: meetingId,
-      title: title.trim(),
-      description: description?.trim() || `${team} sync with ${tasks.length} work allotments.`,
-      status: 'SCHEDULED',
-      scheduledAt: meetingDate.toISOString(),
-      durationSeconds: Number(durationMinutes) * 60,
-      speakers: tasks.map((t: any, idx: number) => ({
-        id: `spk-${meetingId}-${idx}`,
-        speakerLabel: `Owner (${t.ownerName || 'Team'})`,
-        ownerId: `owner-${t.ownerName || '1'}`,
-        owner: { id: `owner-${t.ownerName}`, name: t.ownerName || 'Alex Rivera' },
-      })),
-      transcriptUtterances: [
-        {
-          id: `utt-${meetingId}-1`,
-          speakerLabel: 'Meeting Lead',
-          speakerName: 'Organizer',
-          startTime: 0,
-          endTime: 10,
-          sequence: 1,
-          text: `Welcome team. Today we are kicking off ${title} and assigning work allotments.`,
-        },
-      ],
-      decisions: [],
-      actionItems: [],
-    };
-
-    MOCK_MEETINGS.unshift(newMockMeeting);
-
-    // Add mock action items
-    tasks.forEach((t: any, idx: number) => {
-      if (!t.title?.trim()) return;
-      const ownerName = t.ownerName?.trim() || 'Alex Rivera';
-      const actionId = `act-${meetingId}-${idx}`;
-      const decisionId = `dec-${meetingId}-${idx}`;
-
-      MOCK_DECISIONS.unshift({
-        id: decisionId,
-        originMeetingId: meetingId,
-        originMeetingTitle: title.trim(),
-        title: `Work Allotment: ${t.title.trim()}`,
-        context: `Assigned to ${ownerName} during "${title.trim()}".`,
-        rationale: 'Direct team commitment agreed during meeting scheduling.',
-        status: 'ACTIVE',
-        impactScore: t.priority === 'URGENT' ? 5 : t.priority === 'HIGH' ? 4 : 3,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        actionItemsCount: 1,
-        followThroughCount: 0,
-      });
-
-      MOCK_ACTION_ITEMS.unshift({
-        id: actionId,
-        meetingId,
-        meetingTitle: title.trim(),
-        decisionId,
-        decisionTitle: `Work Allotment: ${t.title.trim()}`,
-        title: t.title.trim(),
-        description: t.notes || `Assigned to ${ownerName} • Synced to ${team}`,
-        status: 'OPEN',
-        priority: t.priority || 'MEDIUM',
-        assigneeName: ownerName,
-        ownerId: `owner-${ownerName}`,
-        dueDate: t.dueDate ? new Date(t.dueDate).toISOString() : new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString(),
-        createdAt: new Date().toISOString(),
-      });
-    });
-
-    return NextResponse.json(
-      {
-        success: true,
-        meetingId,
-        meeting: createdMeeting || newMockMeeting,
-        tasksCreated: tasks.length,
-        message: `Meeting "${title}" scheduled and ${tasks.length} task allotments assigned successfully.`,
-      },
-      { status: 201 }
-    );
-  } catch (err: any) {
-    console.error('[API POST /api/meetings/schedule] Fatal error:', err);
-    return NextResponse.json({ error: 'Failed to schedule meeting', details: err.message }, { status: 500 });
+    console.error('Could not schedule meeting', cause);
+    return NextResponse.json({ error: 'The meeting could not be saved. Please try again.' }, { status: 500 });
   }
 }

@@ -13,7 +13,7 @@ export function MainContentLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div className={pathname === '/dashboard' ? 'hidden md:block' : undefined}>
+      <div className={pathname === '/dashboard' || pathname === '/meetings/schedule' ? 'hidden lg:block' : undefined}>
         <Sidebar />
       </div>
       <div className="flex-1 flex flex-col min-w-0 min-h-screen bg-[#EEF2FF] text-[#1E1B4B] relative selection:bg-[#4F46E5]/20 selection:text-[#3730A3]">

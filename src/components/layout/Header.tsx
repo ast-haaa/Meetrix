@@ -144,9 +144,9 @@ export function Header() {
 
   return (
     <>
-      <header className="h-14 glass-nav-frost border-b border-white/80 px-6 flex items-center justify-between sticky top-0 z-30 select-none">
+      <header className="h-14 glass-nav-frost border-b border-white/80 px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 select-none">
         {/* Inline Search Bar with Dropdown */}
-        <div className="flex items-center space-x-3 flex-1 max-w-sm" ref={searchRef}>
+        <div className="flex items-center space-x-3 flex-1 min-w-0 max-w-sm" ref={searchRef}>
           <div className="relative w-full">
             <Search className="w-3.5 h-3.5 text-[#4F46E5] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -226,7 +226,7 @@ export function Header() {
           {/* Schedule Meeting & Allot Work CTA */}
           <Link
             href="/meetings/schedule"
-            className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[#3730A3] font-bold text-xs font-sans transition shadow-2xs"
+            className="hidden xl:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[#3730A3] font-bold text-xs font-sans transition shadow-2xs"
           >
             <Calendar className="w-3.5 h-3.5 text-[#4F46E5]" />
             <span>Schedule & Tasks</span>
@@ -235,7 +235,7 @@ export function Header() {
           {/* Live Meeting CTA */}
           <Link
             href="/meetings/live"
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 font-bold text-xs font-sans transition shadow-sm"
+            className="hidden lg:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 font-bold text-xs font-sans transition shadow-sm"
           >
             <Radio className="w-3.5 h-3.5 text-rose-600 animate-pulse" />
             <span>Live Meeting</span>
@@ -244,7 +244,7 @@ export function Header() {
           {/* Primary Ingest CTA */}
           <Link
             href="/meetings/upload"
-            className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full btn-indigo-glow font-bold text-xs font-sans transition shadow-md"
+            className="hidden lg:flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full btn-indigo-glow font-bold text-xs font-sans transition shadow-md"
           >
             <Zap className="w-3.5 h-3.5" />
             <span>{t('common.ingestAudio')}</span>

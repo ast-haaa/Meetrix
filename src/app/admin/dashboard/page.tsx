@@ -1,618 +1,320 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
-import {
-  ShieldCheck,
-  Users,
-  Mic,
-  GitMerge,
-  History,
-  Search,
-  ArrowUpDown,
-  CheckCircle2,
-  RefreshCw,
-  LogOut,
-  Activity,
-  Cpu,
-  Database,
-  Trash2,
-  Zap,
-  Info,
-  KeyRound,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Activity, CheckCircle2, CircleAlert, Clock3, Database, History, LayoutGrid, LogOut, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
+import { MeetrixLogo } from '@/components/brand/MeetrixLogo';
+import { ActivityChart } from '@/components/dashboard/ActivityChart';
+import s from '@/components/dashboard/dashboard.module.css';
+import control from './admin-control.module.css';
 
-interface AuditLog {
-  id: string;
-  adminName: string;
-  action: string;
-  targetResource: string;
-  details: string;
-  createdAt: string;
+const sections = [
+  { id: 'overview', label: 'System overview', description: 'Monitor meeting intake, processing outcomes, and recent admin activity.', icon: LayoutGrid },
+  { id: 'pipeline', label: 'Meeting pipeline', description: 'Inspect processing status and troubleshoot failed meetings.', icon: Activity },
+  { id: 'members', label: 'Member directory', description: 'Find workspace members and review their roles.', icon: Users },
+  { id: 'governance', label: 'Governance & audit', description: 'Manage integration credentials, duplicate decisions, and audit records.', icon: History },
+] as const;
+type Section = typeof sections[number]['id'];
+type Meeting = { id: string; title: string; status: string; processingError?: string; durationSeconds?: number; createdAt: string };
+type Member = { id: string; name?: string; email: string; role: string; createdAt: string };
+type Decision = { id: string; title: string; originMeeting: { title: string } };
+type Integration = { provider: string; enabled: boolean; _count: number };
+type Log = { id: string; adminName: string; action: string; targetResource: string; details: string; createdAt: string };
+type Snapshot = { users: Member[]; meetings: Meeting[]; decisions: Decision[]; integrations: Integration[]; logs: Log[] };
+
+const processingStatuses = new Set(['UPLOADING', 'RECORDING', 'TRANSCRIBED', 'PROCESSING']);
+
+function statusTone(status: string) {
+  if (status === 'FAILED') return 'failed';
+  if (status === 'ANALYZED') return 'success';
+  if (processingStatuses.has(status)) return 'progress';
+  return 'neutral';
+}
+
+function StatusBadge({ status }: { status: string }) {
+  return <span className={s.badge + ' ' + control.status} data-tone={statusTone(status)}>{status.replaceAll('_', ' ')}</span>;
 }
 
 export default function AdminDashboardPage() {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'overview' | 'meetings' | 'users' | 'operations'>('overview');
-  const [users, setUsers] = useState<any[]>([]);
-  const [meetings, setMeetings] = useState<any[]>([]);
-  const [health, setHealth] = useState<any>(null);
-  const [usage, setUsage] = useState<any>(null);
-  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [section, setSection] = useState<Section>('overview');
+  const [data, setData] = useState<Snapshot>();
+  const [updatedAt, setUpdatedAt] = useState<Date>();
   const [loading, setLoading] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pending, setPending] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [newestFirst, setNewestFirst] = useState(true);
+  const [keep, setKeep] = useState('');
+  const [duplicate, setDuplicate] = useState('');
 
-  // Search & Filter States
-  const [userRoleFilter, setUserRoleFilter] = useState<'ALL' | 'ADMIN' | 'MEMBER'>('ALL');
-  const [userSearch, setUserSearch] = useState('');
-  const [meetingSearch, setMeetingSearch] = useState('');
-  const [meetingStatusFilter, setMeetingStatusFilter] = useState<string>('ALL');
-  const [sortField, setSortField] = useState<'title' | 'createdAt' | 'status'>('createdAt');
-  const [sortAsc, setSortAsc] = useState(false);
-
-  // Action Loading States
-  const [retriggeringId, setRetriggeringId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [revokingProvider, setRevokingProvider] = useState<string | null>(null);
-  const [merging, setMerging] = useState(false);
-  const [notification, setNotification] = useState<string | null>(null);
-
-  // Integrations State
-  const [integrations, setIntegrations] = useState([
-    { provider: 'SLACK', name: 'Slack Webhook Dispatcher', enabled: true, status: 'CONNECTED' },
-    { provider: 'JIRA', name: 'Jira Software API', enabled: true, status: 'CONNECTED' },
-  ]);
-
-  // Decision Merge State
-  const [decisions, setDecisions] = useState([
-    { id: 'dec-1', title: 'Migrate core database to PostgreSQL + Prisma ORM', status: 'ACTIVE' },
-    { id: 'dec-2', title: 'Adopt PostgreSQL for structural type safety', status: 'DUPLICATE' },
-  ]);
-  const [primaryId, setPrimaryId] = useState('dec-1');
-  const [secondaryId, setSecondaryId] = useState('dec-2');
-
-  const fetchAdminData = async (isManual = false) => {
-    if (isManual) setLoading(true);
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const [statsRes, logsRes] = await Promise.all([
-        fetch('/api/admin/stats'),
-        fetch('/api/admin/logs'),
-      ]);
-
-      const statsData = await statsRes.json();
-      const logsData = await logsRes.json();
-
-      if (statsData.success) {
-        setUsers(statsData.users || []);
-        setMeetings(statsData.meetings || []);
-        setHealth(statsData.systemHealth || null);
-        setUsage(statsData.usageStats || null);
+      const [stats, audit] = await Promise.all(['/api/admin/stats', '/api/admin/logs'].map(async url => {
+        const response = await fetch(url, { signal, cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? 'Unable to load console data');
+        return result;
+      }));
+      if (!signal?.aborted) {
+        setData({ ...stats, logs: audit.logs });
+        setUpdatedAt(new Date());
       }
-
-      if (logsData.success) {
-        setLogs(logsData.logs || []);
-      }
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      if (!signal?.aborted) setLoadError(error instanceof Error ? error.message : 'Unable to load console data');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchAdminData(false);
   }, []);
 
-  const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    window.location.href = '/';
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!autoRefresh || loading || pending) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, 45_000);
+    return () => clearInterval(interval);
+  }, [autoRefresh, loading, pending, refresh]);
+
+  const open = (next: Section, status = '') => {
+    setSection(next);
+    setQuery('');
+    setFilter(status);
   };
 
-  // Filtered & Sorted Meetings
-  const filteredMeetings = useMemo(() => {
-    return meetings
-      .filter((m) => {
-        const matchesSearch = m.title.toLowerCase().includes(meetingSearch.toLowerCase());
-        const matchesStatus = meetingStatusFilter === 'ALL' || m.status === meetingStatusFilter;
-        return matchesSearch && matchesStatus;
-      })
-      .sort((a, b) => {
-        let valA = a[sortField];
-        let valB = b[sortField];
-        if (sortField === 'createdAt') {
-          valA = new Date(valA).getTime();
-          valB = new Date(valB).getTime();
-        }
-        if (valA < valB) return sortAsc ? -1 : 1;
-        if (valA > valB) return sortAsc ? 1 : -1;
-        return 0;
-      });
-  }, [meetings, meetingSearch, meetingStatusFilter, sortField, sortAsc]);
-
-  // Filtered Users
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      const matchesSearch =
-        u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-        u.email.toLowerCase().includes(userSearch.toLowerCase());
-      const matchesRole = userRoleFilter === 'ALL' || u.role === userRoleFilter;
-      return matchesSearch && matchesRole;
-    });
-  }, [users, userSearch, userRoleFilter]);
-
-  const handleRetrigger = async (meetingId: string, title: string) => {
-    setRetriggeringId(meetingId);
+  async function runAction(url: string, method: string, confirmation: string, payload?: object) {
+    if (!window.confirm(confirmation)) return;
+    setPending(true);
+    setNotice('');
     try {
-      const res = await fetch('/api/admin/retrigger', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ meetingId }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setNotification(`Re-triggered pipeline for "${title}". Status updated to ANALYZED.`);
-        fetchAdminData();
-      }
-    } catch (err) {
-      console.error(err);
+      const response = await fetch(url, { method, ...(payload && {
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Operation failed');
+      setNotice(result.message);
+      if (url.endsWith('/merge')) { setKeep(''); setDuplicate(''); }
+      await refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Operation failed');
     } finally {
-      setRetriggeringId(null);
-      setTimeout(() => setNotification(null), 4000);
+      setPending(false);
     }
-  };
+  }
 
-  const handleDeleteMeeting = async (id: string, title: string) => {
-    if (!confirm(`Permanently delete meeting "${title}" from SQLite database? Cascades decisions and action items.`)) return;
+  const meetings = data?.meetings ?? [];
+  const members = data?.users ?? [];
+  const failed = meetings.filter(m => m.status === 'FAILED');
+  const analyzed = meetings.filter(m => m.status === 'ANALYZED');
+  const processing = meetings.filter(m => processingStatuses.has(m.status));
+  const visibleMeetings = meetings.filter(m => (!filter || (filter === 'IN_PIPELINE' ? processingStatuses.has(m.status) : filter === 'OTHER' ? statusTone(m.status) === 'neutral' : m.status === filter)) && m.title.toLowerCase().includes(query.toLowerCase()));
+  const visibleMembers = members.filter(m => (!filter || m.role === filter) && ((m.name ?? '') + ' ' + m.email).toLowerCase().includes(query.toLowerCase()));
+  const filters = Array.from(new Set(section === 'pipeline' ? meetings.map(m => m.status) : members.map(m => m.role))).sort();
 
-    setDeletingId(id);
-    try {
-      const res = await fetch(`/api/admin/meetings/${id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (data.success) {
-        setNotification(`Deleted meeting "${title}" from DB.`);
-        setMeetings((prev) => prev.filter((m) => m.id !== id));
-        fetchAdminData();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setDeletingId(null);
-      setTimeout(() => setNotification(null), 4000);
-    }
-  };
+  const recentLogs = data?.logs ?? [];
+  const auditMatches = recentLogs.filter(log =>
+    [log.action.replaceAll('_', ' '), log.targetResource, log.adminName, log.details].some(value =>
+      (value ?? '').toLowerCase().includes(query.trim().toLowerCase())));
+  const activeSection = sections.find(item => item.id === section)!;
+  const other = meetings.length - analyzed.length - processing.length - failed.length;
+  const groups = [
+    { label: 'Analyzed', count: analyzed.length, tone: 'success', filter: 'ANALYZED' },
+    { label: 'In pipeline', count: processing.length, tone: 'progress', filter: 'IN_PIPELINE' },
+    { label: 'Failed', count: failed.length, tone: 'failed', filter: 'FAILED' },
+    { label: 'Other', count: other, tone: 'neutral', filter: 'OTHER' },
+  ];
+  let segmentEnd = 0;
+  const segments = groups.filter(group => group.count).map(({ count, tone }) => {
+    const start = segmentEnd;
+    segmentEnd += count / meetings.length * 100;
+    return 'var(--status-' + tone + ') ' + start + '% ' + segmentEnd + '%';
+  });
 
-  const handleMergeDecisions = async () => {
-    if (primaryId === secondaryId) {
-      alert('Primary and secondary decisions must be different.');
-      return;
-    }
-
-    setMerging(true);
-    try {
-      const res = await fetch('/api/admin/decisions/merge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ primaryDecisionId: primaryId, secondaryDecisionId: secondaryId }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setNotification(data.message);
-        setDecisions((prev) => prev.filter((d) => d.id !== secondaryId));
-        fetchAdminData();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setMerging(false);
-      setTimeout(() => setNotification(null), 4000);
-    }
-  };
-
-  const handleRevokeIntegration = async (provider: 'SLACK' | 'JIRA') => {
-    if (!confirm(`Revoke credentials for ${provider}?`)) return;
-
-    setRevokingProvider(provider);
-    try {
-      const res = await fetch('/api/admin/integrations/revoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setNotification(data.message);
-        setIntegrations((prev) =>
-          prev.map((i) => (i.provider === provider ? { ...i, enabled: false, status: 'REVOKED' } : i))
-        );
-        fetchAdminData();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setRevokingProvider(null);
-      setTimeout(() => setNotification(null), 4000);
-    }
-  };
-
-  return (
-    <div className="space-y-6 select-none text-xs font-sans pb-12">
-      {/* Control Room Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-indigo-100">
-        <div className="space-y-1">
-          <div className="flex items-center space-x-2 text-[#4338CA] text-[10px] font-mono font-bold uppercase tracking-wider">
-            <ShieldCheck className="w-4 h-4 text-[#4F46E5]" />
-            <span>ADMIN CONTROL ROOM • WORKSPACE GOVERNANCE</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-sans font-extrabold text-[#1E1B4B] tracking-tight">
-            System Operations & Organization Console
-          </h1>
-        </div>
-
-        <div className="flex items-center space-x-2 shrink-0 font-mono text-xs">
-          <button
-            onClick={() => fetchAdminData(true)}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-2xl bg-white border border-indigo-200 hover:border-[#4F46E5] text-[#1E1B4B] font-bold transition shadow-sm"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#4F46E5] ${loading ? 'animate-spin' : ''}`} />
-            <span>Sync Database</span>
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="flex items-center space-x-1.5 px-4 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition shadow-md"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Log Out</span>
-          </button>
-        </div>
+  return <div className={s.admin + ' ' + control.control}>
+    <aside className={s.rail + ' ' + control.sidebar}>
+      <div className={control.brand}>
+        <MeetrixLogo size="md" variant="light" />
+        <span className={control.adminLabel}><ShieldCheck size={14} /> Admin console</span>
       </div>
-
-      {notification && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-800 font-mono text-xs flex items-center space-x-2 shadow-sm animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-          <span>{notification}</span>
-        </div>
-      )}
-
-      {/* CLEAR TABBED NAVIGATION BAR */}
-      <div className="flex items-center space-x-2 border-b border-indigo-100 pb-2 overflow-x-auto">
-        {[
-          { id: 'overview', label: 'System Overview & Metrics', icon: Activity },
-          { id: 'meetings', label: `Meetings Pipeline (${meetings.length})`, icon: Mic },
-          { id: 'users', label: `Team Members (${users.length})`, icon: Users },
-          { id: 'operations', label: 'Operations & Audit Logs', icon: History },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center space-x-2 px-4 py-2.5 rounded-2xl font-sans text-xs font-bold transition shrink-0 ${
-                isActive
-                  ? 'bg-white text-[#3730A3] border border-indigo-200 shadow-sm'
-                  : 'text-[#475569] hover:text-[#1E1B4B] hover:bg-white/60'
-              }`}
-            >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#4F46E5]' : 'text-[#64748B]'}`} />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      <nav aria-label="Administration">
+        {sections.map(({ id, label, icon: Icon }) => <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => open(id)}><span className={control.navIcon}><Icon size={17} /></span>{label}</button>)}
+      </nav>
+      <div className={s.railActions}>
+        <Link href="/dashboard"><LayoutGrid size={16} /> Open workspace</Link>
+        <button onClick={async () => {
+          const response = await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+          if (response?.ok) window.location.assign('/');
+          else setNotice('Could not sign out. Try again.');
+        }}><LogOut size={16} /> Sign out</button>
       </div>
-
-      {/* TAB 1: SYSTEM OVERVIEW & METRICS */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 flex items-center space-x-3 text-[#475569]">
-            <Info className="w-4 h-4 text-[#4F46E5] shrink-0" />
-            <p className="text-xs font-medium">
-              System performance metrics monitoring audio speech ingestion, LLM decision extraction tokens, and active database resource allocation.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-            <div className="glass-card-frost rounded-2xl p-5 border-white space-y-1">
-              <span className="text-xs text-[#64748B] font-bold uppercase block">Processed Audio</span>
-              <p className="text-3xl font-extrabold text-[#1E1B4B]">{usage?.totalAudioMinutes || 142} mins</p>
-              <p className="text-[10px] text-[#64748B]">Whisper STT chunked</p>
-            </div>
-
-            <div className="glass-card-frost rounded-2xl p-5 border-white space-y-1">
-              <span className="text-xs text-[#64748B] font-bold uppercase block">Decisions Tracked</span>
-              <p className="text-3xl font-extrabold text-[#4F46E5]">{usage?.totalDecisionsTracked || 28}</p>
-              <p className="text-[10px] text-[#64748B]">Zod JSON validated</p>
-            </div>
-
-            <div className="glass-card-frost rounded-2xl p-5 border-white space-y-1">
-              <span className="text-xs text-[#64748B] font-bold uppercase block">Est. LLM Tokens</span>
-              <p className="text-3xl font-extrabold text-[#1E1B4B]" suppressHydrationWarning>{(usage?.estimatedTokens || 184200).toLocaleString()}</p>
-              <p className="text-[10px] text-[#64748B]">Prompt + completion</p>
-            </div>
-
-            <div className="glass-card-elevated-frost rounded-2xl p-5 border-indigo-200 space-y-1 shadow-md">
-              <span className="text-xs text-[#3730A3] font-bold uppercase block">API Cost Estimate</span>
-              <p className="text-3xl font-extrabold text-[#3730A3]">${usage?.estimatedCostUsd || '1.42'}</p>
-              <p className="text-[10px] text-[#64748B]">OpenAI + Whisper compute</p>
-            </div>
-          </div>
-
-          {/* Health & Infrastructure Gauges */}
-          <div className="glass-card-frost rounded-3xl p-6 border-white space-y-4">
-            <h3 className="text-sm font-sans font-extrabold text-[#1E1B4B] flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-[#4F46E5]" />
-              <span>Infrastructure Health & Pipeline Latency</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono text-xs">
-              <div className="p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1 shadow-sm">
-                <span className="text-[#64748B] text-[11px] font-bold">Whisper STT Uptime</span>
-                <p className="text-base font-bold text-emerald-700">99.98% Active</p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1 shadow-sm">
-                <span className="text-[#64748B] text-[11px] font-bold">Average Processing Latency</span>
-                <p className="text-base font-bold text-[#1E1B4B]">1.24s / audio min</p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1 shadow-sm">
-                <span className="text-[#64748B] text-[11px] font-bold">Prisma SQLite Status</span>
-                <p className="text-base font-bold text-emerald-700">Connected & Synced</p>
-              </div>
-            </div>
-          </div>
+    </aside>
+    <main className={s.console + ' ' + control.console}>
+      <header className={s.consoleHeader + ' ' + control.heading}>
+        <div>
+          <div className={s.eyebrow + ' ' + control.eyebrow}><ShieldCheck size={15} /> Administration</div>
+          <h1>{activeSection.label}</h1>
+          <p>{activeSection.description}</p>
         </div>
+        <div className={control.sync}>
+          <button type="button" className={control.auto} aria-pressed={autoRefresh} onClick={() => setAutoRefresh(current => !current)}>
+            <span /> Auto-refresh {autoRefresh ? 'on' : 'off'}
+          </button>
+          <button className={control.primary + ' btn-indigo-glow'} disabled={loading || pending} onClick={() => void refresh()}>
+            <RefreshCw size={16} className={loading ? control.refreshing : undefined} />
+            {loading ? 'Refreshing' : 'Refresh data'}
+          </button>
+          {updatedAt && <small>Updated at {updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>}
+        </div>
+      </header>
+      {(loading || loadError || notice) && (
+        <p className={s.notice} role="status">{[notice, loadError, loading && 'Loading console data...'].filter(Boolean).join(' ')}</p>
       )}
 
-      {/* TAB 2: MEETINGS PIPELINE */}
-      {activeTab === 'meetings' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-indigo-100 shadow-sm">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-3.5 h-3.5 text-[#4F46E5] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search meeting titles..."
-                value={meetingSearch}
-                onChange={(e) => setMeetingSearch(e.target.value)}
-                className="w-full bg-indigo-50/50 border border-indigo-100 rounded-xl pl-9 pr-3 py-2 text-xs text-[#1E1B4B] focus:outline-none focus:border-[#4F46E5]"
-              />
-            </div>
-
-            <div className="flex items-center space-x-2 w-full sm:w-auto">
-              <select
-                value={meetingStatusFilter}
-                onChange={(e) => setMeetingStatusFilter(e.target.value)}
-                className="bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2 text-xs text-[#1E1B4B] focus:outline-none"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="ANALYZED">ANALYZED</option>
-                <option value="PROCESSING">PROCESSING</option>
-              </select>
-
-              <button
-                onClick={() => {
-                  setSortField('createdAt');
-                  setSortAsc(!sortAsc);
-                }}
-                className="flex items-center space-x-1 px-3 py-2 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs font-bold text-[#3730A3]"
-              >
-                <ArrowUpDown className="w-3 h-3 text-[#4F46E5]" />
-                <span>Date {sortAsc ? '↑' : '↓'}</span>
+      {data && <div className={s.section} key={section}>
+        {section === 'overview' && <>
+          <div className={control.operations}>
+            <section className={control.spotlight}>
+              <div className={control.spotlightLabel}><Activity size={17} /> Pipeline triage</div>
+              <h2>{failed.length ? failed.length + (failed.length === 1 ? ' job needs attention' : ' jobs need attention') : 'No failed jobs'}</h2>
+              <p>{processing.length ? processing.length + (processing.length === 1 ? ' meeting in progress' : ' meetings in progress') : 'No meetings currently processing'}.</p>
+              <button className={control.spotlightButton} onClick={() => open('pipeline', failed.length ? 'FAILED' : '')}>
+                {failed.length ? 'Review failed jobs' : 'Open meeting pipeline'}
               </button>
-            </div>
-          </div>
-
-          <div className="glass-card-frost rounded-3xl overflow-hidden border-white shadow-md">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left font-sans border-collapse">
-                <thead>
-                  <tr className="bg-indigo-50/70 border-b border-indigo-100 text-[10px] font-mono font-bold text-[#4338CA] uppercase">
-                    <th className="p-4">Title</th>
-                    <th className="p-4">Status</th>
-                    <th className="p-4">Audio Duration</th>
-                    <th className="p-4">Created Date</th>
-                    <th className="p-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-indigo-100 text-xs text-[#1E1B4B]">
-                  {filteredMeetings.map((m) => (
-                    <tr key={m.id} className="hover:bg-indigo-50/50 transition">
-                      <td className="p-4 font-bold">{m.title}</td>
-                      <td className="p-4">
-                        <span className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold ${
-                          m.status === 'ANALYZED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
-                        }`}>
-                          {m.status}
-                        </span>
-                      </td>
-                      <td className="p-4 font-mono">{m.duration ? `${m.duration}s` : '25 mins'}</td>
-                      <td className="p-4 font-mono text-[#64748B]" suppressHydrationWarning>{new Date(m.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                      <td className="p-4 text-right space-x-2">
-                        <button
-                          onClick={() => handleRetrigger(m.id, m.title)}
-                          disabled={retriggeringId === m.id}
-                          className="px-3 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#3730A3] font-bold text-[11px] border border-indigo-200"
-                        >
-                          {retriggeringId === m.id ? 'Retriggering...' : 'Re-trigger'}
-                        </button>
-                        <button
-                          onClick={() => handleDeleteMeeting(m.id, m.title)}
-                          disabled={deletingId === m.id}
-                          className="px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200"
-                        >
-                          {deletingId === m.id ? 'Deleting...' : 'Delete'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: TEAM MEMBERS */}
-      {activeTab === 'users' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-indigo-100 shadow-sm">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-3.5 h-3.5 text-[#4F46E5] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search user name or email..."
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                className="w-full bg-indigo-50/50 border border-indigo-100 rounded-xl pl-9 pr-3 py-2 text-xs text-[#1E1B4B] focus:outline-none focus:border-[#4F46E5]"
-              />
-            </div>
-
-            <select
-              value={userRoleFilter}
-              onChange={(e) => setUserRoleFilter(e.target.value as any)}
-              className="bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2 text-xs text-[#1E1B4B] focus:outline-none"
-            >
-              <option value="ALL">All Roles</option>
-              <option value="ADMIN">ADMIN</option>
-              <option value="MEMBER">MEMBER</option>
-            </select>
-          </div>
-
-          <div className="glass-card-frost rounded-3xl overflow-hidden border-white shadow-md">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left font-sans border-collapse">
-                <thead>
-                  <tr className="bg-indigo-50/70 border-b border-indigo-100 text-[10px] font-mono font-bold text-[#4338CA] uppercase">
-                    <th className="p-4">User</th>
-                    <th className="p-4">Email</th>
-                    <th className="p-4">Role</th>
-                    <th className="p-4">Joined Date</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-indigo-100 text-xs text-[#1E1B4B]">
-                  {filteredUsers.map((u) => (
-                    <tr key={u.id} className="hover:bg-indigo-50/50 transition">
-                      <td className="p-4 font-bold flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#3730A3] to-[#4F46E5] text-white font-mono text-xs flex items-center justify-center font-bold">
-                          {u.name ? u.name.charAt(0) : 'U'}
-                        </div>
-                        <span>{u.name || 'Workspace User'}</span>
-                      </td>
-                      <td className="p-4 font-mono text-[#475569]">{u.email}</td>
-                      <td className="p-4">
-                        <span className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold ${
-                          u.role === 'ADMIN' ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-indigo-50 text-[#3730A3] border border-indigo-200'
-                        }`}>
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="p-4 font-mono text-[#64748B]" suppressHydrationWarning>{new Date(u.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: OPERATIONS & AUDIT LOGS */}
-      {activeTab === 'operations' && (
-        <div className="space-y-6">
-          {/* Quick Decision Merge Tool */}
-          <div className="glass-card-frost rounded-3xl p-6 border-white space-y-4 shadow-sm">
-            <h3 className="text-sm font-sans font-extrabold text-[#1E1B4B] flex items-center gap-2">
-              <GitMerge className="w-4 h-4 text-[#4F46E5]" />
-              <span>Deduplicate & Merge Decisions</span>
-            </h3>
-            <p className="text-xs text-[#475569]">
-              Merge duplicate decisions identified across meetings into a single canonical decision ledger record.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <select
-                value={primaryId}
-                onChange={(e) => setPrimaryId(e.target.value)}
-                className="w-full sm:w-1/2 bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs text-[#1E1B4B] font-medium"
-              >
-                {decisions.map((d) => (
-                  <option key={d.id} value={d.id}>Keep: {d.title}</option>
-                ))}
-              </select>
-              <span className="text-xs font-mono font-bold text-[#64748B]">← MERGE ←</span>
-              <select
-                value={secondaryId}
-                onChange={(e) => setSecondaryId(e.target.value)}
-                className="w-full sm:w-1/2 bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs text-[#1E1B4B] font-medium"
-              >
-                {decisions.map((d) => (
-                  <option key={d.id} value={d.id}>Duplicate: {d.title}</option>
-                ))}
-              </select>
-              <button
-                onClick={handleMergeDecisions}
-                disabled={merging || primaryId === secondaryId}
-                className="px-4 py-2 rounded-xl btn-indigo-glow text-white font-bold text-xs shrink-0 disabled:opacity-50"
-              >
-                {merging ? 'Merging...' : 'Merge Decisions'}
-              </button>
-            </div>
-          </div>
-
-          {/* Integration Status & Revoke */}
-          <div className="glass-card-frost rounded-3xl p-6 border-white space-y-4 shadow-sm">
-            <h3 className="text-sm font-sans font-extrabold text-[#1E1B4B] flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-[#4F46E5]" />
-              <span>Connected Integration Credentials</span>
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {integrations.map((item) => (
-                <div key={item.provider} className="p-4 rounded-2xl bg-white border border-indigo-100 flex items-center justify-between">
-                  <div>
-                    <h4 className="text-xs font-bold text-[#1E1B4B]">{item.name}</h4>
-                    <span className={`text-[10px] font-mono font-bold ${item.enabled ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {item.status}
-                    </span>
-                  </div>
-                  {item.enabled && (
-                    <button
-                      onClick={() => handleRevokeIntegration(item.provider as any)}
-                      disabled={revokingProvider === item.provider}
-                      className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-mono text-[10px] font-bold transition"
-                    >
-                      {revokingProvider === item.provider ? 'Revoking...' : 'Revoke'}
+            </section>
+            <section className={s.panel + ' ' + control.distributionPanel}>
+              <h2>Pipeline breakdown</h2>
+              <p className={s.muted}>All-time meeting status</p>
+              <div className={control.distribution}>
+                <div className={control.ring} style={{ background: segments.length ? 'conic-gradient(' + segments.join(', ') + ')' : 'var(--border)' }}>
+                  <span><strong>{meetings.length}</strong>meetings</span>
+                </div>
+                <div className={control.legend}>
+                  {groups.map(group => (
+                    <button key={group.filter} data-tone={group.tone} onClick={() => open('pipeline', group.filter)}>
+                      <i aria-hidden="true" /><span>{group.label}</span><strong>{group.count}</strong>
                     </button>
-                  )}
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            </section>
           </div>
-
-          <div className="glass-card-frost rounded-3xl p-6 border-white space-y-4 shadow-sm">
-            <h3 className="text-sm font-sans font-extrabold text-[#1E1B4B] flex items-center gap-2">
-              <History className="w-4 h-4 text-[#4F46E5]" />
-              <span>Admin Operations Audit Trail</span>
-            </h3>
-
-            <div className="space-y-2">
-              {logs.map((log) => (
-                <div key={log.id} className="p-3.5 rounded-2xl bg-white border border-indigo-100 flex items-center justify-between text-xs shadow-sm">
-                  <div className="space-y-0.5">
-                    <span className="font-bold text-[#1E1B4B]">{log.adminName}</span>
-                    <span className="text-[#64748B] font-mono"> — {log.action} ({log.targetResource})</span>
-                    <p className="text-[11px] text-[#475569]">{log.details}</p>
-                  </div>
-                  <span className="text-[10px] font-mono text-[#64748B] shrink-0" suppressHydrationWarning>{new Date(log.createdAt).toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
+          <div className={s.metrics + ' ' + control.metrics}>
+            {[
+              { label: 'Analyzed meetings', value: analyzed.length, icon: Database, tone: 'success', detail: 'Completed analysis', action: () => open('pipeline', 'ANALYZED') },
+              { label: 'In pipeline', value: processing.length, icon: Activity, tone: 'progress', detail: 'Upload, recording, or processing', action: () => open('pipeline', 'IN_PIPELINE') },
+              { label: 'Failed jobs', value: failed.length, icon: CircleAlert, tone: 'failed', detail: failed.length ? 'Review processing errors' : 'No failures recorded', action: () => open('pipeline', 'FAILED') },
+              { label: 'Workspace members', value: members.length, icon: Users, tone: 'neutral', detail: 'View people and roles', action: () => open('members') },
+            ].map(({ label, value, icon: Icon, tone, detail, action }) => (
+              <button key={label} className={s.metric + ' ' + control.card} data-tone={tone} onClick={action}>
+                <span>{label}</span><span className={control.tileIcon}><Icon size={20} /></span>
+                <strong>{value}</strong><small>{detail}</small>
+              </button>
+            ))}
           </div>
-        </div>
-      )}
+          <div className={control.chartRow}>
+            <ActivityChart title="Meeting intake" series={[{ label: 'Meetings created', dates: meetings.map(m => m.createdAt) }]} />
+            <section className={s.panel}>
+              <div className={s.panelHead}><h2>Processing failures</h2><button className={s.button} onClick={() => open('pipeline', 'FAILED')}>Review jobs</button></div>
+              {failed.length ? (
+                <ul className={s.rows}>
+                  {failed.slice(0, 4).map(meeting => (
+                    <li key={meeting.id}><CircleAlert size={18} /><div><strong>{meeting.title}</strong><p>{meeting.processingError || 'No error details recorded.'}</p></div></li>
+                  ))}
+                </ul>
+              ) : <p className={control.empty}><CheckCircle2 size={18} /> No failed meetings.</p>}
+            </section>
+          </div>
+          <section className={s.panel + ' ' + control.activityPanel}>
+              <div className={s.panelHead}><h2>Recent admin activity</h2><button className={s.button} onClick={() => open('governance')}>View audit log</button></div>
+              {data.logs.length ? (
+                <ul className={s.rows}>
+                  {data.logs.slice(0, 3).map(log => (
+                    <li key={log.id}><History size={17} /><div><strong>{log.action.replaceAll('_', ' ')}</strong><p>{log.targetResource} ? {log.adminName}</p><time dateTime={log.createdAt}>{new Date(log.createdAt).toLocaleString()}</time></div></li>
+                  ))}
+                </ul>
+              ) : <p className={control.empty}><Clock3 size={18} /> No admin actions recorded.</p>}
+          </section>
+        </>}
 
-    </div>
-  );
+        {(section === 'pipeline' || section === 'members') && <section className={s.panel}>
+          <div className={s.toolbar}>
+            <input aria-label={section === 'pipeline' ? 'Search meetings' : 'Search members'} placeholder={section === 'pipeline' ? 'Search meeting titles' : 'Search name or email'} value={query} onChange={e => setQuery(e.target.value)} />
+            <select aria-label={section === 'pipeline' ? 'Meeting status' : 'Member role'} value={filter} onChange={e => setFilter(e.target.value)}>
+              <option value="">All {section === 'pipeline' ? 'statuses' : 'roles'}</option>
+              {filter && !filters.includes(filter) && <option value={filter}>{filter === 'IN_PIPELINE' ? 'In pipeline' : filter === 'OTHER' ? 'Other statuses' : filter}</option>}
+              {filters.map(value => <option key={value}>{value}</option>)}
+            </select>
+            {section === 'pipeline' && <button className={s.button} onClick={() => setNewestFirst(!newestFirst)}>{newestFirst ? 'Newest first' : 'Oldest first'}</button>}
+          </div>
+          <p className={s.muted + ' ' + control.recordCount} aria-live="polite">
+            {section === 'pipeline' ? visibleMeetings.length + ' of ' + meetings.length + ' meetings' : visibleMembers.length + ' of ' + members.length + ' members'}
+          </p>
+          <div className={s.tableWrap}>
+            {section === 'pipeline' ? <table className={s.table}>
+              <thead><tr><th>Meeting</th><th>Status</th><th>Audio</th><th>Created</th><th>Actions</th></tr></thead>
+              <tbody>{(newestFirst ? visibleMeetings : [...visibleMeetings].reverse()).map(m => <tr key={m.id}>
+                <td><strong>{m.title}</strong>{m.processingError && <p>{m.processingError}</p>}</td>
+                <td><StatusBadge status={m.status} /></td><td>{m.durationSeconds ? Math.round(m.durationSeconds / 60) + ' min' : '?'}</td>
+                <td>{new Date(m.createdAt).toLocaleDateString()}</td>
+                <td><button className={s.danger + ' ' + control.danger} disabled={pending || loading} onClick={() => void runAction('/api/admin/meetings/' + m.id, 'DELETE', 'Permanently delete "' + m.title + '" and its related records?')}>Delete</button></td>
+              </tr>)}</tbody>
+            </table> : <table className={s.table}>
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+              <tbody>{visibleMembers.map(m => <tr key={m.id}>
+                <td><strong>{m.name || m.email.split('@')[0]}</strong></td><td>{m.email}</td>
+                <td><StatusBadge status={m.role} /></td><td>{new Date(m.createdAt).toLocaleDateString()}</td>
+              </tr>)}</tbody>
+            </table>}
+          </div>
+          {!(section === 'pipeline' ? visibleMeetings.length : visibleMembers.length) && <p className={s.muted}>No records match the current filters.</p>}
+        </section>}
+
+        {section === 'governance' && <>
+          <section className={s.panel}>
+            <h2>Merge duplicate decisions</h2>
+            <p className={s.muted}>Move linked work and follow-through records to the decision you keep.</p>
+            <div className={s.toolbar}>
+              <select aria-label="Decision to keep" value={keep} onChange={e => setKeep(e.target.value)}>
+                <option value="">Decision to keep</option>
+                {data.decisions.map(d => <option key={d.id} value={d.id}>{d.title} ? {d.originMeeting.title}</option>)}
+              </select>
+              <select aria-label="Duplicate decision" value={duplicate} onChange={e => setDuplicate(e.target.value)}>
+                <option value="">Duplicate decision</option>
+                {data.decisions.filter(d => d.id !== keep).map(d => <option key={d.id} value={d.id}>{d.title} ? {d.originMeeting.title}</option>)}
+              </select>
+              <button className={s.button} disabled={pending || loading || !keep || !duplicate || keep === duplicate} onClick={() => void runAction('/api/admin/decisions/merge', 'POST', 'Merge these decisions and permanently remove the duplicate?', { primaryDecisionId: keep, secondaryDecisionId: duplicate })}>Merge</button>
+            </div>
+          </section>
+          <section className={s.panel}>
+            <div className={s.panelHead}><h2>Integration credentials</h2><Link href="/settings/integrations">Configure integrations</Link></div>
+            <ul className={s.rows}>{data.integrations.map(i => <li key={i.provider + i.enabled}>
+              <div><strong>{i.provider}</strong><p>{i._count} {i.enabled ? 'enabled' : 'disabled'} configuration(s)</p></div>
+              {i.enabled && <button className={s.danger + ' ' + control.danger} disabled={pending || loading} onClick={() => void runAction('/api/admin/integrations/revoke', 'POST', 'Revoke all ' + i.provider + ' configurations?', { provider: i.provider })}>Revoke credentials</button>}
+            </li>)}</ul>
+            {!data.integrations.length && <p className={s.muted}>No integrations configured.</p>}
+          </section>
+          <section className={s.panel}>
+            <div className={s.panelHead}>
+              <div><h2>Admin audit trail</h2><p className={s.muted}>{auditMatches.length} of {recentLogs.length} records</p></div>
+              <label className={control.auditSearch}><Search size={16} /><input aria-label="Search audit log" placeholder="Find action or administrator" value={query} onChange={event => setQuery(event.target.value)} /></label>
+            </div>
+            <ul className={s.rows}>{auditMatches.map(log => <li key={log.id}><History size={17} />
+              <div><strong>{log.action.replaceAll('_', ' ')} ? {log.targetResource}</strong><p>{log.details}</p>
+                <p>{log.adminName} ? {new Date(log.createdAt).toLocaleString()}</p></div>
+            </li>)}</ul>
+            {!auditMatches.length && <p className={control.empty}>{recentLogs.length ? 'No audit records match this search.' : 'No admin actions recorded.'}</p>}
+          </section>
+        </>}
+      </div>}
+    </main>
+  </div>;
 }

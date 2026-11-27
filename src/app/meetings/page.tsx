@@ -4,13 +4,11 @@ import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Mic, Upload, Clock, Users, ArrowUpRight, Search, Radio, Calendar, Plus } from 'lucide-react';
 import { MOCK_MEETINGS } from '@/lib/mockData';
-import { ScheduleMeetingModal } from '@/components/meetings/ScheduleMeetingModal';
 
 export default function MeetingsPage() {
   const [meetings, setMeetings] = useState<any[]>(MOCK_MEETINGS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ANALYZED' | 'PROCESSING'>('ALL');
-  const [showScheduleModal, setShowScheduleModal] = useState(false);
 
   useEffect(() => {
     fetch('/api/meetings')
@@ -55,13 +53,13 @@ export default function MeetingsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => setShowScheduleModal(true)}
+          <Link
+            href="/meetings/schedule"
             className="flex items-center space-x-2 px-4 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[#3730A3] font-bold text-xs shadow-sm transition"
           >
             <Calendar className="w-4 h-4 text-[#4F46E5]" />
-            <span>Schedule & Allot Work</span>
-          </button>
+            <span>Schedule meeting</span>
+          </Link>
 
           <Link
             href="/meetings/live"
@@ -182,7 +180,7 @@ export default function MeetingsPage() {
                 href={`/meetings/${meeting.id}`}
                 className="flex items-center space-x-1 font-bold text-[#4F46E5] hover:text-[#3730A3] transition"
               >
-                <span>View Transcript</span>
+                <span>{meeting.status === 'SCHEDULED' ? 'View meeting' : 'View transcript'}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -190,16 +188,6 @@ export default function MeetingsPage() {
         ))}
       </div>
 
-      {/* Schedule Meeting & Team Work Allotment Modal */}
-      <ScheduleMeetingModal
-        isOpen={showScheduleModal}
-        onClose={() => setShowScheduleModal(false)}
-        onSuccess={(newMtg) => {
-          if (newMtg) {
-            setMeetings((prev) => [newMtg, ...prev]);
-          }
-        }}
-      />
     </div>
   );
 }

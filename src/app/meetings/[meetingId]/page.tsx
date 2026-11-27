@@ -63,7 +63,7 @@ export default function MeetingDetailPage() {
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1E1B4B]">{meeting.title}</h1>
-            <p className="text-xs text-[#475569] max-w-3xl font-medium">{meeting.description}</p>
+            <p className="text-xs text-[#475569] max-w-3xl font-medium whitespace-pre-line">{meeting.description}</p>
           </div>
 
           <div className="flex items-center space-x-3 shrink-0">

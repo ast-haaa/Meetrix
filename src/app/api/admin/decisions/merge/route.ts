@@ -21,33 +21,43 @@ export async function POST(req: NextRequest) {
 
     const { primaryDecisionId, secondaryDecisionId } = validation.data;
 
-    const primary = await prisma.decision.findUnique({ where: { id: primaryDecisionId } });
-    const secondary = await prisma.decision.findUnique({ where: { id: secondaryDecisionId } });
-
-    if (!primary || !secondary) {
-      return NextResponse.json({ error: 'One or both decisions were not found in database' }, { status: 404 });
+    if (primaryDecisionId === secondaryDecisionId) {
+      return NextResponse.json({ error: 'Select two different decisions' }, { status: 400 });
     }
 
-    // 1. Reassign action items from secondary to primary
-    await prisma.actionItem.updateMany({
-      where: { decisionId: secondaryDecisionId },
-      data: { decisionId: primaryDecisionId },
+    const merged = await prisma.$transaction(async (tx) => {
+      const primary = await tx.decision.findUnique({ where: { id: primaryDecisionId } });
+      const secondary = await tx.decision.findUnique({ where: { id: secondaryDecisionId } });
+      if (!primary || !secondary) return null;
+
+      const existingReviews = await tx.followThroughTracking.findMany({
+        where: { decisionId: primaryDecisionId },
+        select: { reviewMeetingId: true },
+      });
+      await tx.followThroughTracking.updateMany({
+        where: { decisionId: secondaryDecisionId, reviewMeetingId: { notIn: existingReviews.map(review => review.reviewMeetingId) } },
+        data: { decisionId: primaryDecisionId },
+      });
+      await tx.actionItem.updateMany({
+        where: { decisionId: secondaryDecisionId },
+        data: { decisionId: primaryDecisionId },
+      });
+      await tx.decision.delete({ where: { id: secondaryDecisionId } });
+      await tx.adminAuditLog.create({
+        data: {
+          adminName: admin.name || admin.email,
+          action: 'MERGE_DECISION',
+          targetResource: primary.title,
+          details: 'Merged "' + secondary.title + '" into "' + primary.title + '". Existing primary reviews were retained when both decisions had a review for the same meeting.',
+        },
+      });
+      return { primary, secondary };
     });
 
-    // 2. Delete duplicate secondary decision from database
-    await prisma.decision.delete({
-      where: { id: secondaryDecisionId },
-    });
-
-    // 3. Record Admin Audit Log
-    await prisma.adminAuditLog.create({
-      data: {
-        adminName: admin.name || admin.email,
-        action: 'MERGE_DECISION',
-        targetResource: `Primary Decision: ${primary.title}`,
-        details: `Merged duplicate decision "${secondary.title}" (ID: ${secondary.id}) into "${primary.title}". Reassigned action items and deleted duplicate.`,
-      },
-    });
+    if (!merged) {
+      return NextResponse.json({ error: 'One or both decisions were not found in database' }, { status: 404 });
+    }
+    const { primary, secondary } = merged;
 
     return NextResponse.json({
       success: true,
