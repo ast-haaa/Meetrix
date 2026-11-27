@@ -1,45 +1,27 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { isRetiredGuest, parseWorkspaceSession } from '@/lib/workspaceSession';
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const sessionUserCookie = request.cookies.get('session_user')?.value;
+  const session = parseWorkspaceSession(request.cookies.get('session_user')?.value);
+  const retiredGuest = isRetiredGuest(session);
 
-  const protectedRoutes = [
-    '/dashboard',
-    '/meetings',
-    '/decisions',
-    '/action-items',
-    '/accountability',
-    '/admin',
-    '/settings',
-  ];
-
-  const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
-
-  // 1. Unauthenticated visitors redirected to home landing page
-  if (isProtectedRoute && !sessionUserCookie) {
-    const loginUrl = new URL('/', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(loginUrl);
+  if (pathname.startsWith('/api/')) {
+    if (!retiredGuest || pathname.startsWith('/api/auth/')) return NextResponse.next();
+    const response = NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+    response.cookies.delete('session_user');
+    return response;
   }
 
-  // 2. Role-based Admin Route Gate: ONLY users with role === 'admin' allowed on /admin routes
-  if (pathname.startsWith('/admin') && sessionUserCookie) {
-    try {
-      let user: { role?: string } | null = null;
-      try {
-        user = JSON.parse(sessionUserCookie);
-      } catch {
-        user = JSON.parse(decodeURIComponent(sessionUserCookie));
-      }
-      const isAuthorizedAdmin = user?.role?.toLowerCase() === 'admin';
-      if (!isAuthorizedAdmin) {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
-      }
-    } catch {
-      return NextResponse.redirect(new URL('/', request.url));
-    }
+  if (!session || retiredGuest) {
+    const loginUrl = new URL('/login', request.url);
+    const response = NextResponse.redirect(loginUrl);
+    if (retiredGuest) response.cookies.delete('session_user');
+    return response;
+  }
+
+  if (pathname.startsWith('/admin') && session.role.toLowerCase() !== 'admin') {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
   return NextResponse.next();
@@ -54,5 +36,6 @@ export const config = {
     '/accountability/:path*',
     '/admin/:path*',
     '/settings/:path*',
+    '/api/:path*',
   ],
 };

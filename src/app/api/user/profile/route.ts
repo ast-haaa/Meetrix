@@ -1,42 +1,29 @@
 import { getAdmin } from '@/lib/adminSession';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { readWorkspaceSession } from '@/lib/workspaceSession';
 import { prisma } from '@/lib/db/prisma';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get('session_user')?.value;
+    const session = readWorkspaceSession((await cookies()).get('session_user')?.value);
+    if (!session) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
 
-    if (!sessionCookie) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
-
-    let sessionObj: any;
-    try {
-      sessionObj = JSON.parse(sessionCookie);
-    } catch {
-      sessionObj = JSON.parse(decodeURIComponent(sessionCookie));
-    }
-
-    let user = await prisma.user.findUnique({
-      where: { email: sessionObj.email },
-    });
-
-    const isGuest = sessionObj.email === 'guest@meetrix.ai' || sessionObj.role === 'guest' || sessionObj.email?.toLowerCase().includes('guest');
-    const roleString = isGuest ? 'guest' : ((await getAdmin()) ? 'admin' : 'member');
-    const displayName = isGuest ? 'Guest User' : (user?.name || sessionObj.name || sessionObj.email.split('@')[0]);
+    const user = await prisma.user.findUnique({ where: { email: session.email } });
+    const role = (await getAdmin()) ? 'admin' : 'member';
+    const displayName = user?.name || session.name || session.email.split('@')[0];
     const initials = displayName.charAt(0).toUpperCase();
 
     return NextResponse.json({
       user: {
-        id: isGuest ? 'usr-guest' : (user?.id || sessionObj.id),
+        id: user?.id || session.id,
         name: displayName,
-        email: user?.email || sessionObj.email,
-        role: roleString,
-        isGuest: isGuest,
+        email: user?.email || session.email,
+        role,
         initials: initials,
-        organization: isGuest ? 'Meetrix Workspace (Preview)' : 'Meetrix Workspace',
+        organization: 'Meetrix Workspace',
       },
     });
   } catch (error: any) {
@@ -49,23 +36,15 @@ export async function PUT(request: Request) {
     const body = await request.json();
     const { name } = body;
 
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get('session_user')?.value;
-
-    if (!sessionCookie || !name?.trim()) {
-      return NextResponse.json({ error: 'Missing session or name' }, { status: 400 });
-    }
-
-    let sessionObj: any;
-    try {
-      sessionObj = JSON.parse(sessionCookie);
-    } catch {
-      sessionObj = JSON.parse(decodeURIComponent(sessionCookie));
+    const session = readWorkspaceSession((await cookies()).get('session_user')?.value);
+    if (!session) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+    if (typeof name !== 'string' || !name.trim()) {
+      return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
     try {
       await prisma.user.update({
-        where: { email: sessionObj.email },
+        where: { email: session.email },
         data: { name: name.trim() },
       });
     } catch {
@@ -74,7 +53,7 @@ export async function PUT(request: Request) {
 
     // ✅ Update the session cookie with the new name
     const updatedSession = {
-      ...sessionObj,
+      ...session,
       name: name.trim(),
     };
 

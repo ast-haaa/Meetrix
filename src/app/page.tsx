@@ -19,8 +19,6 @@ import {
   Play,
   Check,
   Search,
-  SlidersHorizontal,
-  ChevronRight,
   MessageSquare,
   FileText,
   Layers,
@@ -148,23 +146,8 @@ export default function HomePage() {
     }
   };
 
-  const handleGuestLogin = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'guest@meetrix.ai', password: 'guest', name: 'Guest User' }),
-      });
-      const data = await res.json();
-      window.location.href = data.redirectUrl || '/dashboard';
-    } catch {
-      window.location.href = '/dashboard';
-    }
-  };
-
-  const handleWaitlistSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleWaitlistSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
     if (!waitlistEmail.trim()) return;
     setWaitlistJoined(true);
   };
@@ -203,30 +186,19 @@ export default function HomePage() {
             <a href="#capabilities" className="hover:text-[#4F46E5] transition duration-200">Capabilities</a>
             <a href="#demo" className="hover:text-[#4F46E5] transition duration-200">Interactive Demo</a>
             <a href="#accountability" className="hover:text-[#4F46E5] transition duration-200">Team Reliability</a>
-            <a href="#auth-section" className="hover:text-[#4F46E5] transition duration-200">Sign In</a>
-            <Link href="/dashboard" className="text-[#4F46E5] hover:text-[#3730A3] transition font-bold flex items-center gap-1">
-              <span>Dashboard Demo</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
+            <a href="#auth-section" onClick={() => setAuthMode('signin')} className="hover:text-[#4F46E5] transition duration-200">Sign In</a>
           </div>
 
           <div className="flex items-center space-x-3.5">
-            <button
-              onClick={handleGuestLogin}
-              className="px-4 py-2 rounded-full bg-white/90 hover:bg-white text-[#3730A3] border border-indigo-200 hover:border-[#4F46E5] text-xs font-bold transition flex items-center space-x-1.5 shadow-sm"
-            >
-              <User className="w-3.5 h-3.5 text-[#4F46E5]" />
-              <span>Enter as Guest</span>
-            </button>
             <a
-              href="#auth-section"
-              className="hidden sm:inline-flex px-5 py-2.5 rounded-full btn-indigo-glow text-xs font-bold transition"
+              href="/login?mode=signup"
+              className="inline-flex px-4 sm:px-5 py-2.5 rounded-full btn-indigo-glow text-xs font-bold transition"
             >
-              Start Free
+              Get Started
             </a>
             <Link
               href="/meetings/upload"
-              className="px-5 py-2.5 rounded-full btn-white-frost text-xs font-bold transition flex items-center space-x-2"
+              className="hidden sm:flex px-5 py-2.5 rounded-full btn-white-frost text-xs font-bold transition items-center space-x-2"
             >
               <Zap className="w-3.5 h-3.5 text-[#4F46E5]" />
               <span>Ingest Audio Sync</span>
@@ -305,13 +277,12 @@ export default function HomePage() {
             <ArrowRight className="w-4 h-4" />
           </Link>
 
-          <Link
-            href="/dashboard"
-            className="w-full sm:w-auto px-8 py-4 rounded-2xl btn-white-frost text-[#1E1B4B] font-bold text-sm transition flex items-center justify-center space-x-2"
+          <a
+            href="/login?mode=signup"
+            className="w-full sm:w-auto px-8 py-4 rounded-2xl btn-white-frost text-[#1E1B4B] font-bold text-sm transition inline-flex items-center justify-center"
           >
-            <SlidersHorizontal className="w-4 h-4 text-[#4F46E5]" />
-            <span>Explore Dashboard Demo</span>
-          </Link>
+            Get Started
+          </a>
         </div>
 
         {/* Hero Performance Stats Bar */}
@@ -801,7 +772,7 @@ export default function HomePage() {
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            {authMode === 'forgot' ? (
+            {authMode === 'forgot' && (
               <button
                 type="button"
                 onClick={() => setAuthMode('signin')}
@@ -809,17 +780,6 @@ export default function HomePage() {
               >
                 Back to Sign In
               </button>
-            ) : (
-              <div className="pt-2 text-center">
-                <button
-                  type="button"
-                  onClick={handleGuestLogin}
-                  className="w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-[#3730A3] transition flex items-center justify-center gap-1.5"
-                >
-                  <User className="w-3.5 h-3.5 text-[#4F46E5]" />
-                  <span>Continue as Guest Demo</span>
-                </button>
-              </div>
             )}
           </form>
         </div>
@@ -835,7 +795,7 @@ export default function HomePage() {
             <a href="#capabilities" className="hover:text-[#4F46E5] transition">Capabilities</a>
             <a href="#demo" className="hover:text-[#4F46E5] transition">Demo</a>
             <a href="#accountability" className="hover:text-[#4F46E5] transition">Team Reliability</a>
-            <Link href="/dashboard" className="hover:text-[#4F46E5] transition">Dashboard</Link>
+            <a href="#auth-section" onClick={() => setAuthMode('signin')} className="hover:text-[#4F46E5] transition">Sign In</a>
           </div>
         </div>
       </footer>

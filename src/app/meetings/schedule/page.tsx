@@ -3,7 +3,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { CalendarDays, CheckCircle2, ClipboardList, Clock3, MapPin, Plus, Trash2, Upload, Users, Video } from 'lucide-react';
-import { triggerGuestFreeze } from '@/components/guest/GuestModeBanner';
 import s from './schedule.module.css';
 
 type Owner = { id: string; name: string };
@@ -85,10 +84,6 @@ export default function ScheduleMeetingPage() {
         }),
       });
       const result = await response.json();
-      if (response.status === 403 && result.code === 'GUEST_READ_ONLY') {
-        triggerGuestFreeze('Scheduling meetings and assigning tasks');
-        return;
-      }
       if (!response.ok || !result.meetingId) throw new Error(result.error || 'Unable to schedule the meeting.');
       setMeetingId(result.meetingId);
     } catch (cause) {

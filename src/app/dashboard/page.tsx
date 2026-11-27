@@ -10,7 +10,7 @@ import view from './workspace.module.css';
 type Entry = { id: string; title: string; status: string; createdAt: string };
 type Meeting = Entry & { scheduledAt?: string };
 type Task = Entry & { dueDate?: string; assigneeId?: string; owner?: { userId?: string } };
-type Snapshot = { meetings: Meeting[]; decisions: Entry[]; tasks: Task[]; userId?: string; preview: boolean };
+type Snapshot = { meetings: Meeting[]; decisions: Entry[]; tasks: Task[]; userId?: string };
 const filters = [{ id: 'all', label: 'Open' }, { id: 'mine', label: 'Assigned to me' }, { id: 'overdue', label: 'Overdue' }] as const;
 const dateTime = (date: string) => new Date(date).toLocaleString(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
@@ -140,7 +140,7 @@ export default function DashboardPage() {
       <div className={view.utility}>
         <p className={s.muted} role="status">
           {status === 'loading' ? 'Refreshing workspace?' : status === 'error' ? 'Workspace data could not be refreshed.' :
-            data?.preview ? 'Guest preview ? Sample data' : refreshed ? 'Updated ' + refreshed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
+            refreshed ? 'Updated ' + refreshed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
         </p>
         <button className={s.button} disabled={status === 'loading'} onClick={() => void refresh()}>
           <RefreshCw size={15} className={status === 'loading' ? view.spinning : undefined} /> Refresh

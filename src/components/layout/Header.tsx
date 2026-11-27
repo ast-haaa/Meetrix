@@ -20,11 +20,9 @@ import {
   FileText,
   Radio,
   LogIn,
-  UserPlus,
   Calendar,
 } from 'lucide-react';
 import { useI18n } from '@/i18n/I18nContext';
-import { triggerGuestFreeze } from '@/components/guest/GuestModeBanner';
 
 export function Header() {
   const pathname = usePathname();
@@ -100,7 +98,6 @@ export function Header() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (triggerGuestFreeze('Profile Updating')) return;
     setSavingProfile(true);
     try {
       const res = await fetch('/api/user/profile', {
@@ -355,12 +352,8 @@ export function Header() {
                     <h4 className="text-base font-sans font-bold text-[#1E1B4B] truncate">{user.name}</h4>
                     <p className="text-xs font-mono text-[#64748B] truncate">{user.email}</p>
                     <div className="flex items-center gap-1.5 pt-0.5">
-                      <span className={`inline-block text-[9px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
-                        user.role === 'guest' || user.email?.includes('guest')
-                          ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                          : 'bg-indigo-50 text-[#3730A3] border border-indigo-200'
-                      }`}>
-                        {user.role === 'guest' || user.email?.includes('guest') ? 'GUEST (VIEW ONLY)' : user.role.toUpperCase()}
+                      <span className="inline-block text-[9px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-[#3730A3] border border-indigo-200">
+                        {user.role.toUpperCase()}
                       </span>
                       <span className="text-[10px] font-mono text-[#64748B] truncate">
                         • {user.organization}
@@ -369,45 +362,7 @@ export function Header() {
                   </div>
                 </div>
 
-                {/* Single Clean Action Card for Guest Mode */}
-                {(user.email.toLowerCase().includes('guest') || user.name.toLowerCase().includes('guest')) ? (
-                  <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-50/80 via-white to-indigo-50/40 border border-indigo-200 space-y-4 shadow-sm">
-                    <div className="flex items-center justify-between text-xs font-mono font-bold text-[#3730A3]">
-                      <span className="flex items-center gap-1.5">
-                        <Zap className="w-4 h-4 text-[#4F46E5]" />
-                        <span>GUEST DEMO SESSION</span>
-                      </span>
-                      <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full font-bold border border-emerald-200">
-                        Active
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#475569] leading-relaxed font-medium">
-                      You are exploring in <b>Guest Mode</b>. Create an account or sign in to save permanent meeting notes and sync tickets.
-                    </p>
-
-                    {/* Dual Action Buttons: Create Account & Sign In */}
-                    <div className="grid grid-cols-2 gap-2.5 pt-1">
-                      <Link
-                        href="/login"
-                        onClick={() => setShowProfileDrawer(false)}
-                        className="py-3 rounded-xl btn-indigo-glow text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-1.5"
-                      >
-                        <UserPlus className="w-4 h-4" />
-                        <span>Create Account</span>
-                      </Link>
-
-                      <Link
-                        href="/login"
-                        onClick={() => setShowProfileDrawer(false)}
-                        className="py-3 rounded-xl bg-white border border-indigo-200 hover:bg-indigo-50 text-[#3730A3] font-bold text-xs transition flex items-center justify-center space-x-1.5 shadow-2xs"
-                      >
-                        <LogIn className="w-4 h-4 text-[#4F46E5]" />
-                        <span>Sign In</span>
-                      </Link>
-                    </div>
-                  </div>
-                ) : (
-                  /* Regular User Quick Actions */
+                {/* Account actions */}
                   <div className="pt-2 space-y-2 border-t border-indigo-100">
                     <Link
                       href="/login"
@@ -438,7 +393,6 @@ export function Header() {
                       </Link>
                     )}
                   </div>
-                )}
               </div>
 
               {/* Bottom Log Out Button (Padded above floating AI chatbot) */}

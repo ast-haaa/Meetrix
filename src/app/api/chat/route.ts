@@ -147,9 +147,9 @@ export async function POST(req: NextRequest) {
       else if (q.includes('admin') || q.includes('audit') || q.includes('log') || q.includes('retrigger') || q.includes('security') || q.includes('control room')) {
         answer = `The Admin Control Room (/admin/dashboard) allows workspace administrators to:\n\n• Audit system security logs and API access timestamps.\n• Manage workspace members and role permissions (ADMIN / MEMBER).\n• Retrigger failed transcription or decision-extraction workers.`;
       }
-      // Auth & Guest Mode Queries
+      // Account and sign-in queries
       else if (q.includes('guest') || q.includes('login') || q.includes('sign in') || q.includes('account') || q.includes('signup') || q.includes('password') || q.includes('forgot')) {
-        answer = `Meetrix AI supports both Guest Mode and Full Auth:\n\n• Guest Mode: Lets you explore all features, live recording, and analytics without entering credentials.\n• Full Account: Sign in or create an account from the top navbar or side drawer anytime to save permanent data.`;
+        answer = 'Sign in or create a Meetrix account to open the workspace and save meeting notes, decisions, or tasks.';
       }
       // General Semantic Transcript RAG Match Fallback
       else {

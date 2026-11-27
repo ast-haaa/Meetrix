@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { readWorkspaceSession } from '@/lib/workspaceSession';
 import { prisma } from '@/lib/db/prisma';
 
 const taskSchema = z.object({
@@ -21,22 +22,8 @@ const scheduleSchema = z.object({
   tasks: z.array(taskSchema).max(50).default([]),
 });
 
-function sessionRole(request: NextRequest) {
-  const session = request.cookies.get('session_user')?.value;
-  if (!session) return null;
-  try {
-    const user = JSON.parse(session);
-    if (typeof user.email !== 'string' || !user.email) return null;
-    return user.role === 'guest' || user.email.includes('guest') ? 'guest' : 'member';
-  } catch {
-    return null;
-  }
-}
-
 export async function GET(request: NextRequest) {
-  const role = sessionRole(request);
-  if (!role) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
-  if (role === 'guest') return NextResponse.json({ owners: [] });
+  if (!readWorkspaceSession(request.cookies.get('session_user')?.value)) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
   try {
     const organization = await prisma.organization.findFirst({ select: { id: true } });
     const owners = organization ? await prisma.owner.findMany({
@@ -54,12 +41,7 @@ export async function GET(request: NextRequest) {
 class UnknownAssigneeError extends Error {}
 
 export async function POST(request: NextRequest) {
-  const role = sessionRole(request);
-  if (!role) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
-  if (role === 'guest') return NextResponse.json({
-    code: 'GUEST_READ_ONLY', error: 'Guest mode is view-only. Sign in to schedule a meeting.',
-  }, { status: 403 });
-
+  if (!readWorkspaceSession(request.cookies.get('session_user')?.value)) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
   const parsed = scheduleSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Check the meeting details and task assignments.' }, { status: 400 });

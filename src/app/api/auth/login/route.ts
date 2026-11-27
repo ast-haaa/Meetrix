@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { retiredGuestEmail } from '@/lib/workspaceSession';
 import { prisma } from '@/lib/db/prisma';
 import { adminCookie, adminMaxAge, createAdminSession, matchesAdminPassword } from '@/lib/adminSession';
 
@@ -21,13 +22,16 @@ export async function POST(request: Request) {
 
     const configuredAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     const isInitialAdminEmail = email === (configuredAdminEmail || 'admin@meetrix.ai');
-    const isGuestUser = email === 'guest@meetrix.ai' || email.toLowerCase().includes('guest');
+    if (email === retiredGuestEmail) {
+      return NextResponse.json({ error: 'Sign in with your own Meetrix account.' }, { status: 403 });
+    }
+    const displayName = name || email.split('@')[0];
 
     let userData = {
-      id: isGuestUser ? 'usr-guest' : 'usr-101',
+      id: 'usr-101',
       email: email,
-      name: isGuestUser ? 'Guest User' : (name || email.split('@')[0]),
-      role: isGuestUser ? 'guest' : 'member',
+      name: displayName,
+      role: 'member',
     };
 
     try {
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
         where: { email },
       });
 
-      if (!isGuestUser && (isInitialAdminEmail || user?.role === 'ADMIN') && !matchesAdminPassword(password)) {
+      if ((isInitialAdminEmail || user?.role === 'ADMIN') && !matchesAdminPassword(password)) {
         return NextResponse.json({ error: 'Invalid administrator credentials' }, { status: 401 });
       }
 
@@ -50,11 +54,11 @@ export async function POST(request: Request) {
           });
         }
 
-        const assignedRole = isGuestUser ? 'MEMBER' : (isInitialAdminEmail ? 'ADMIN' : 'MEMBER');
+        const assignedRole = isInitialAdminEmail ? 'ADMIN' : 'MEMBER';
 
         const owner = await prisma.owner.create({
           data: {
-            name: isGuestUser ? 'Guest User' : (name || email.split('@')[0]),
+            name: displayName,
             email: email,
             organizationId: org.id,
             role: assignedRole,
@@ -64,7 +68,7 @@ export async function POST(request: Request) {
         user = await prisma.user.create({
           data: {
             email,
-            name: isGuestUser ? 'Guest User' : (name || email.split('@')[0]),
+            name: displayName,
             role: assignedRole,
           },
         });
@@ -87,8 +91,8 @@ export async function POST(request: Request) {
       userData = {
         id: user.id,
         email: user.email,
-        name: isGuestUser ? 'Guest User' : (user.name || email.split('@')[0]),
-        role: isGuestUser ? 'guest' : user.role.toLowerCase(),
+        name: user.name || displayName,
+        role: user.role.toLowerCase(),
       };
     } catch (dbErr) {
       if (isInitialAdminEmail) return NextResponse.json({ error: 'Admin sign-in is unavailable' }, { status: 503 });
