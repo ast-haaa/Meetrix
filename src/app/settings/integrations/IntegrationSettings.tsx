@@ -30,10 +30,8 @@ export default function IntegrationsPage() {
     fetch('/api/settings/integrations')
       .then((res) => res.json())
       .then((data) => {
-        if (data.slack?.rawWebhookUrl) setSlackWebhookUrl(data.slack.rawWebhookUrl);
         if (data.jira?.hostUrl) setJiraHostUrl(data.jira.hostUrl);
         if (data.jira?.userEmail) setJiraUserEmail(data.jira.userEmail);
-        if (data.jira?.rawApiToken) setJiraApiToken(data.jira.rawApiToken);
       })
       .catch((err) => console.error(err));
   }, []);
@@ -48,10 +46,10 @@ export default function IntegrationsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          slackWebhookUrl,
+          slackWebhookUrl: slackWebhookUrl || undefined,
           jiraHostUrl,
           jiraUserEmail,
-          jiraApiToken,
+          jiraApiToken: jiraApiToken || undefined,
         }),
       });
 

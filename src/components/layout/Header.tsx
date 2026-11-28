@@ -210,7 +210,7 @@ export function Header() {
                   </div>
                 ) : (
                   <div className="p-4 text-center text-[11px] text-[#64748B] font-mono">
-                    No results for "{searchQuery}"
+                    No results for &quot;{searchQuery}&quot;
                   </div>
                 )}
               </div>
@@ -270,7 +270,7 @@ export function Header() {
                       <span className="text-[9px] text-[#64748B] font-mono">Just now</span>
                     </div>
                     <p className="text-[#475569] text-[11px] leading-relaxed">
-                      "Migrate database to PostgreSQL" review complete. Flagged 1 unacted decision.
+                      &quot;Migrate database to PostgreSQL&quot; review complete. Flagged 1 unacted decision.
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-100 space-y-1">

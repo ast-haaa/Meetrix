@@ -6,6 +6,7 @@ import { Upload, FileAudio, Sparkles, CheckCircle2, Loader2, ArrowRight, GitComm
 import Link from 'next/link';
 import { MeetingDTO } from '@/types';
 import { PreMeetingBriefingCard } from '@/components/meetings/PreMeetingBriefingCard';
+import { validateAudioUpload } from '@/lib/ai/audioUtils';
 
 export default function AudioUploadPage() {
   const router = useRouter();
@@ -15,6 +16,13 @@ export default function AudioUploadPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [step, setStep] = useState<number>(0);
   const [resultMeeting, setResultMeeting] = useState<MeetingDTO | null>(null);
+  const [uploadError, setUploadError] = useState('');
+
+  const selectFile = (selected: File | null) => {
+    const validation = selected && validateAudioUpload(selected);
+    setUploadError(validation?.error ?? '');
+    setFile(validation?.isValid ? selected : null);
+  };
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,15 +30,16 @@ export default function AudioUploadPage() {
 
     setIsProcessing(true);
     setStep(1);
+    setUploadError('');
 
     const formData = new FormData();
     formData.append('file', file);
     formData.append('title', title || file.name.replace(/\.[^/.]+$/, ''));
     formData.append('description', description || 'Audio recording ingested into AI engine.');
 
+    const transcriptionTimer = setTimeout(() => setStep(2), 1200);
+    const extractionTimer = setTimeout(() => setStep(3), 2200);
     try {
-      setTimeout(() => setStep(2), 1200);
-      setTimeout(() => setStep(3), 2200);
 
       const res = await fetch('/api/meetings/upload', {
         method: 'POST',
@@ -38,13 +47,17 @@ export default function AudioUploadPage() {
       });
 
       const data = await res.json();
-      if (data.success && data.meeting) {
-        setResultMeeting(data.meeting);
-        setStep(4);
+      if (!res.ok || !data.success || !data.meeting) {
+        setUploadError(typeof data.error === 'string' ? data.error : 'Audio ingestion failed. Please try again.');
+        return;
       }
+      setResultMeeting(data.meeting);
+      setStep(4);
     } catch (err) {
-      console.error('Upload failed:', err);
+      setUploadError('Audio ingestion failed. Please try again.');
     } finally {
+      clearTimeout(transcriptionTimer);
+      clearTimeout(extractionTimer);
       setIsProcessing(false);
     }
   };
@@ -85,11 +98,15 @@ export default function AudioUploadPage() {
       {!resultMeeting ? (
         <form onSubmit={handleUpload} className="space-y-6">
           {/* File Dropzone */}
-          <div className="p-8 rounded-3xl border-2 border-dashed border-indigo-200 hover:border-[#4F46E5] bg-white transition text-center flex flex-col items-center justify-center space-y-3 cursor-pointer shadow-sm">
+          <div onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+            event.preventDefault();
+            if (!isProcessing) selectFile(event.dataTransfer.files[0] ?? null);
+          }} className="p-8 rounded-3xl border-2 border-dashed border-indigo-200 hover:border-[#4F46E5] bg-white transition text-center flex flex-col items-center justify-center space-y-3 cursor-pointer shadow-sm">
             <input
               type="file"
               accept="audio/*,video/*"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              disabled={isProcessing}
+              onChange={(e) => selectFile(e.target.files?.[0] ?? null)}
               className="hidden"
               id="audio-file-input"
             />
@@ -105,6 +122,7 @@ export default function AudioUploadPage() {
               </div>
             </label>
           </div>
+          {uploadError && <p role="alert" className="text-sm text-rose-700">{uploadError}</p>}
 
           {/* Form Inputs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

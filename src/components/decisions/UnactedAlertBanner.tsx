@@ -32,10 +32,10 @@ export function UnactedAlertBanner({ unactedDecisions }: UnactedAlertBannerProps
             </div>
 
             <h4 className="text-base font-sans font-bold text-[#1E1B4B]">
-              "{topAlert.title}"
+              &quot;{topAlert.title}&quot;
             </h4>
             <p className="text-xs text-[#475569] font-mono max-w-2xl leading-relaxed font-medium">
-              "{topAlert.latestFollowThrough?.evidenceText || topAlert.context}"
+              &quot;{topAlert.latestFollowThrough?.evidenceText || topAlert.context}&quot;
             </p>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { decryptText } from '@/lib/crypto';
@@ -14,6 +15,9 @@ const SlackPayloadSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const body = await req.json();
     const validation = SlackPayloadSchema.safeParse(body);
@@ -29,7 +33,7 @@ export async function POST(req: NextRequest) {
 
     // Fetch decrypted Slack webhook URL from DB
     let webhookUrl: string | null = null;
-    const org = await prisma.organization.findFirst();
+    const org = { id: organizationId };
 
     if (org) {
       const setting = await prisma.integrationSetting.findUnique({
@@ -39,7 +43,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Fallback URL if none stored in DB
-    const finalWebhookUrl = webhookUrl || process.env.SLACK_WEBHOOK_URL;
+    const finalWebhookUrl = webhookUrl;
 
     if (!finalWebhookUrl) {
       console.log('[Slack Sync] No live Slack Webhook URL configured. Simulating Slack push notification...');
@@ -103,8 +107,8 @@ export async function POST(req: NextRequest) {
       isSimulated: false,
       message: `Action item "${title}" successfully pushed to Slack channel!`,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/export/slack] Error:', error);
-    return NextResponse.json({ error: 'Failed to push Slack message', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to push Slack message' }, { status: 500 });
   }
 }

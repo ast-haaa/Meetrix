@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
 
     await prisma.$transaction(async (tx) => {
       await tx.integrationSetting.updateMany({
-        where: { provider },
+        where: { provider, organizationId: admin.organizationId },
         data: {
           enabled: false,
           encryptedWebhookUrl: null,
@@ -35,7 +35,8 @@ export async function POST(req: NextRequest) {
     // Record Admin Audit Log
     await tx.adminAuditLog.create({
       data: {
-        adminName: admin.name || admin.email,
+        organizationId: admin.organizationId,
+          adminName: admin.name || admin.email,
         action: 'REVOKE_INTEGRATION',
         targetResource: `Provider: ${provider}`,
         details: `Revoked ${provider} integration credentials and disabled webhook dispatcher across organization.`,
@@ -48,8 +49,8 @@ export async function POST(req: NextRequest) {
       success: true,
       message: `Revoked ${provider} integration. Credentials cleared and webhook dispatching disabled.`,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/admin/integrations/revoke] Error:', error);
-    return NextResponse.json({ error: 'Failed to revoke integration', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to revoke integration' }, { status: 500 });
   }
 }

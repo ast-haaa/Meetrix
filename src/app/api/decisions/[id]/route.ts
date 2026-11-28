@@ -1,36 +1,39 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { UpdateDecisionSchema } from '@/lib/validations';
-import { MOCK_DECISIONS } from '@/lib/mockData';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id } = await params;
 
     const decision = await prisma.decision.findUnique({
-      where: { id },
+      where: { id, originMeeting: { organizationId } },
       include: {
         originMeeting: true,
-        actionItems: true,
-        followThroughs: {
+        actionItems: { where: { meeting: { organizationId } } },
+        followThroughs: { where: { reviewMeeting: { organizationId } },
           include: { reviewMeeting: true },
           orderBy: { createdAt: 'desc' },
         },
       },
     });
 
-    if (!decision) {
-      const mock = MOCK_DECISIONS.find((d) => d.id === id) || MOCK_DECISIONS[0];
-      return NextResponse.json({ decision: mock, isMock: true }, { status: 200 });
-    }
+    if (!decision) return NextResponse.json({ error: 'Decision not found' }, { status: 404 });
 
     return NextResponse.json({ decision, isMock: false }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id } = await params;
     const body = await req.json();
@@ -43,34 +46,33 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       );
     }
 
-    const existing = await prisma.decision.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json({ success: true, message: `Mock decision "${id}" updated`, isMock: true }, { status: 200 });
-    }
+    const existing = await prisma.decision.findUnique({ where: { id, originMeeting: { organizationId } } });
+    if (!existing) return NextResponse.json({ error: 'Decision not found' }, { status: 404 });
 
     const updated = await prisma.decision.update({
-      where: { id },
+      where: { id, originMeeting: { organizationId } },
       data: validation.data,
     });
 
     return NextResponse.json({ success: true, decision: updated }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id } = await params;
 
-    const existing = await prisma.decision.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json({ success: true, message: `Mock decision ${id} deleted`, isMock: true }, { status: 200 });
-    }
+    const existing = await prisma.decision.findUnique({ where: { id, originMeeting: { organizationId } } });
+    if (!existing) return NextResponse.json({ error: 'Decision not found' }, { status: 404 });
 
-    await prisma.decision.delete({ where: { id } });
+    await prisma.decision.delete({ where: { id, originMeeting: { organizationId } } });
     return NextResponse.json({ success: true, message: `Decision ${id} deleted` }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

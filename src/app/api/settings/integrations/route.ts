@@ -16,11 +16,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    if (!(await getAdmin())) return adminDenied();
-    let org = await prisma.organization.findFirst();
-    if (!org) {
-      return NextResponse.json({ slack: null, jira: null });
-    }
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
+    const org = { id: admin.organizationId };
 
     const slackSetting = await prisma.integrationSetting.findUnique({
       where: { organizationId_provider: { organizationId: org.id, provider: 'SLACK' } },
@@ -39,7 +37,6 @@ export async function GET() {
       slack: {
         configured: Boolean(slackUrlDecrypted),
         webhookUrlMasked: maskSecret(slackUrlDecrypted),
-        rawWebhookUrl: slackUrlDecrypted || '',
         enabled: slackSetting?.enabled ?? true,
       },
       jira: {
@@ -47,19 +44,19 @@ export async function GET() {
         hostUrl: jiraHostDecrypted || 'https://meetrix-workspace.atlassian.net',
         userEmail: jiraEmailDecrypted || 'priya@meetrix.ai',
         apiTokenMasked: maskSecret(jiraTokenDecrypted),
-        rawApiToken: jiraTokenDecrypted || '',
         enabled: jiraSetting?.enabled ?? true,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API GET /api/settings/integrations] Error:', error);
-    return NextResponse.json({ error: 'Failed to fetch settings', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch settings' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await getAdmin())) return adminDenied();
+    const admin = await getAdmin();
+    if (!admin) return adminDenied();
     const body = await req.json();
     const validation = IntegrationConfigSchema.safeParse(body);
 
@@ -72,12 +69,7 @@ export async function POST(req: NextRequest) {
 
     const { slackWebhookUrl, jiraHostUrl, jiraUserEmail, jiraApiToken, enabled } = validation.data;
 
-    let org = await prisma.organization.findFirst();
-    if (!org) {
-      org = await prisma.organization.create({
-        data: { name: 'Meetrix Workspace', slug: 'meetrix-corp' },
-      });
-    }
+    const org = { id: admin.organizationId };
 
     // Save encrypted Slack credentials at rest
     if (slackWebhookUrl !== undefined) {
@@ -103,7 +95,7 @@ export async function POST(req: NextRequest) {
         update: {
           encryptedHostUrl: encryptText(jiraHostUrl),
           encryptedUserEmail: encryptText(jiraUserEmail),
-          encryptedApiToken: encryptText(jiraApiToken),
+          encryptedApiToken: jiraApiToken === undefined ? undefined : encryptText(jiraApiToken),
           enabled,
         },
         create: {
@@ -121,8 +113,8 @@ export async function POST(req: NextRequest) {
       success: true,
       message: 'Integration credentials saved and encrypted at rest.',
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/settings/integrations] Error:', error);
-    return NextResponse.json({ error: 'Failed to save settings', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to save settings' }, { status: 500 });
   }
 }

@@ -66,7 +66,7 @@ export function DecisionTimeline({ decision }: DecisionTimelineProps) {
 
             <h4 className="text-sm font-bold text-[#1E1B4B]">{decision.originMeetingTitle}</h4>
             <p className="text-xs text-[#475569] font-medium">
-              Decision established during transcript discussion: "{decision.rationale || decision.context}"
+              Decision established during transcript discussion: &quot;{decision.rationale || decision.context}&quot;
             </p>
           </div>
         </div>
@@ -108,7 +108,7 @@ export function DecisionTimeline({ decision }: DecisionTimelineProps) {
                 Reviewed in: {decision.latestFollowThrough.reviewMeetingTitle}
               </h4>
               <p className="text-xs text-[#1E1B4B] font-mono leading-relaxed bg-indigo-50/50 p-3 rounded-xl border border-indigo-100 font-medium">
-                "{decision.latestFollowThrough.evidenceText}"
+                &quot;{decision.latestFollowThrough.evidenceText}&quot;
               </p>
             </div>
           </div>

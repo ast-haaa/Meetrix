@@ -1,34 +1,37 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { UpdateActionItemSchema } from '@/lib/validations';
-import { MOCK_ACTION_ITEMS } from '@/lib/mockData';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id } = await params;
 
     const item = await prisma.actionItem.findUnique({
-      where: { id },
+      where: { id, meeting: { organizationId } },
       include: {
         meeting: true,
         decision: true,
-        assignee: true,
+        assignee: { select: { id: true, name: true, email: true } },
         owner: true,
       },
     });
 
-    if (!item) {
-      const mock = MOCK_ACTION_ITEMS.find((a) => a.id === id) || MOCK_ACTION_ITEMS[0];
-      return NextResponse.json({ actionItem: mock, isMock: true }, { status: 200 });
-    }
+    if (!item) return NextResponse.json({ error: 'Action item not found' }, { status: 404 });
 
     return NextResponse.json({ actionItem: item, isMock: false }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id } = await params;
     const body = await req.json();
@@ -41,40 +44,42 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       );
     }
 
-    const existing = await prisma.actionItem.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json(
-        { success: true, message: `Mock action item "${id}" updated`, isMock: true },
-        { status: 200 }
-      );
-    }
+    const existing = await prisma.actionItem.findUnique({ where: { id, meeting: { organizationId } } });
+    if (!existing) return NextResponse.json({ error: 'Action item not found' }, { status: 404 });
 
     const data: any = { ...validation.data };
     if (data.dueDate) data.dueDate = new Date(data.dueDate);
 
+    const { assigneeId: requestedAssignee, ownerId: requestedOwner } = validation.data;
+    if ((requestedAssignee && !await prisma.userOrganization.findUnique({
+      where: { userId_organizationId: { userId: requestedAssignee, organizationId } },
+    })) || (requestedOwner && !await prisma.owner.findFirst({ where: { id: requestedOwner, organizationId } }))) {
+      return NextResponse.json({ error: 'Assignee not found' }, { status: 404 });
+    }
     const updated = await prisma.actionItem.update({
-      where: { id },
+      where: { id, meeting: { organizationId } },
       data,
     });
 
     return NextResponse.json({ success: true, actionItem: updated }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id } = await params;
 
-    const existing = await prisma.actionItem.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json({ success: true, message: `Mock action item ${id} deleted`, isMock: true }, { status: 200 });
-    }
+    const existing = await prisma.actionItem.findUnique({ where: { id, meeting: { organizationId } } });
+    if (!existing) return NextResponse.json({ error: 'Action item not found' }, { status: 404 });
 
-    await prisma.actionItem.delete({ where: { id } });
+    await prisma.actionItem.delete({ where: { id, meeting: { organizationId } } });
     return NextResponse.json({ success: true, message: `Action item ${id} deleted` }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

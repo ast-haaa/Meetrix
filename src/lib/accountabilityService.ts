@@ -23,11 +23,13 @@ export interface OwnerAccountabilityDTO {
   }>;
 }
 
-export async function calculateTeamAccountability(): Promise<OwnerAccountabilityDTO[]> {
+export async function calculateTeamAccountability(organizationId: string): Promise<OwnerAccountabilityDTO[]> {
   try {
     const owners = await prisma.owner.findMany({
+      where: { organizationId },
       include: {
         actionItems: {
+          where: { meeting: { organizationId } },
           include: { meeting: { select: { title: true } } },
         },
       },

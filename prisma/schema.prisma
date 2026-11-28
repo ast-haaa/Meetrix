@@ -30,6 +30,7 @@ model User {
   email         String   @unique
   name          String?
   avatarUrl     String?
+  passwordHash  String?
   role          String   @default("MEMBER") // "ADMIN", "MEMBER"
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -38,6 +39,18 @@ model User {
   assignedItems ActionItem[]        @relation("AssignedActions")
   createdItems  ActionItem[]        @relation("CreatedActions")
   ownerProfile  Owner?
+  sessions      WorkspaceSession[]
+}
+
+model WorkspaceSession {
+  tokenHash      String   @id
+  userId         String
+  organizationId String
+  expiresAt      DateTime
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model UserOrganization {
@@ -71,10 +84,13 @@ model Project {
 model AdminAuditLog {
   id             String   @id @default(cuid())
   adminName      String
+  organizationId String?
   action         String   // "RETRIGGER_JOB", "MERGE_DECISION", "REVOKE_INTEGRATION", "DELETE_MEETING"
   targetResource String
   details        String
   createdAt      DateTime @default(now())
+
+  @@index([organizationId])
 }
 
 // ------------------------------------------------------

@@ -1,16 +1,14 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 
 // Helper: Transcribe audio chunk via Whisper API with 1 retry and "[unclear audio]" fallback
 async function transcribeChunkWithRetry(
-  audioChunk: File | Blob | null,
-  chunkIndex: number,
-  fallbackText: string
+  audioChunk: File,
+  chunkIndex: number
 ): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY || process.env.DEEPGRAM_API_KEY;
-  if (!apiKey || !audioChunk) {
-    return fallbackText;
-  }
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error('OpenAI credentials are required for live transcription.');
 
   const attemptWhisperCall = async (): Promise<string | null> => {
     const arrayBuffer = await audioChunk.arrayBuffer();
@@ -64,6 +62,9 @@ async function transcribeChunkWithRetry(
 }
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const formData = await req.formData();
     const meetingId = formData.get('meetingId') as string;
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest) {
 
     // Verify meeting exists
     const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
+      where: { id: meetingId, organizationId },
       include: { speakers: true },
     });
 
@@ -99,21 +100,13 @@ export async function POST(req: NextRequest) {
     // Select speaker deterministically based on chunk index
     const activeSpeaker = speakerList[chunkIndex % speakerList.length];
 
-    // Simulated conversational templates for offline/test fallback
-    const chunkTranscriptTemplates = [
-      "Welcome team to this live session. Let me summarize our current PostgreSQL database schema progress.",
-      "Arjun, could you share the latest updates on the Prisma migration and S3 audio worker permissions?",
-      "Yes Priya, the PostgreSQL schema models for Org, User, and Meeting are fully defined and tested.",
-      "We also configured the Whisper API with speaker diarization to automate speech-to-text transcript processing.",
-      "Awesome! Let's ensure we assign explicit ownership for the Jira integration endpoint and Slack webhook alerts.",
-      "I will take point on configuring the Slack webhook dispatch and automated action item triggers.",
-      "Perfect. We will complete the cross-meeting decision follow-through audit before our sprint review on Friday.",
-    ];
-
-    const fallbackText = chunkTranscriptTemplates[chunkIndex % chunkTranscriptTemplates.length];
-
-    // Transcribe with Whisper API + Retry 1 + "[unclear audio]" fallback
-    const chunkText = await transcribeChunkWithRetry(audioChunk, chunkIndex, fallbackText);
+    if (!(audioChunk instanceof File) || !audioChunk.size) {
+      return NextResponse.json({ error: 'An audio chunk is required' }, { status: 400 });
+    }
+    if (!process.env.OPENAI_API_KEY) {
+      return NextResponse.json({ error: 'OpenAI credentials are required for live transcription' }, { status: 503 });
+    }
+    const chunkText = await transcribeChunkWithRetry(audioChunk, chunkIndex);
 
     const sequence = chunkIndex + 1;
 
@@ -161,8 +154,8 @@ export async function POST(req: NextRequest) {
         text: utterance.text,
       },
     }, { status: 201 });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/meetings/live/chunk] Error:', error);
-    return NextResponse.json({ error: 'Failed to process audio chunk', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to process audio chunk' }, { status: 500 });
   }
 }

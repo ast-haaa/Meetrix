@@ -9,10 +9,10 @@ export async function GET() {
     const admin = await getAdmin();
     if (!admin) return adminDenied();
     const [users, meetings, decisions, integrations] = await Promise.all([
-      prisma.user.findMany({ select: { id: true, name: true, email: true, role: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
-      prisma.meeting.findMany({ select: { id: true, title: true, status: true, processingError: true, durationSeconds: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
-      prisma.decision.findMany({ select: { id: true, title: true, originMeeting: { select: { title: true } } }, orderBy: { createdAt: 'desc' } }),
-      prisma.integrationSetting.groupBy({ by: ['provider', 'enabled'], _count: true, orderBy: { provider: 'asc' } }),
+      prisma.user.findMany({ where: { organizations: { some: { organizationId: admin.organizationId } } }, select: { id: true, name: true, email: true, role: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
+      prisma.meeting.findMany({ where: { organizationId: admin.organizationId }, select: { id: true, title: true, status: true, processingError: true, durationSeconds: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
+      prisma.decision.findMany({ where: { originMeeting: { organizationId: admin.organizationId } }, select: { id: true, title: true, originMeeting: { select: { title: true } } }, orderBy: { createdAt: 'desc' } }),
+      prisma.integrationSetting.groupBy({ where: { organizationId: admin.organizationId }, by: ['provider', 'enabled'], _count: true, orderBy: { provider: 'asc' } }),
     ]);
 
     return NextResponse.json({ success: true, users, meetings, decisions, integrations });

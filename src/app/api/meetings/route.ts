@@ -1,16 +1,19 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { CreateMeetingSchema } from '@/lib/validations';
-import { MOCK_MEETINGS } from '@/lib/mockData';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
     const projectId = searchParams.get('projectId');
 
-    const where: any = {};
+    const where: import('@prisma/client').Prisma.MeetingWhereInput = { organizationId };
     if (status) where.status = status;
     if (projectId) where.projectId = projectId;
 
@@ -27,18 +30,17 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (meetings.length === 0) {
-      return NextResponse.json({ meetings: MOCK_MEETINGS, isMock: true }, { status: 200 });
-    }
-
-    return NextResponse.json({ meetings, count: meetings.length, isMock: false }, { status: 200 });
-  } catch (error: any) {
-    console.warn('[API GET /api/meetings] Error fetching meetings:', error.message);
-    return NextResponse.json({ meetings: MOCK_MEETINGS, isMock: true, error: error.message }, { status: 200 });
+return NextResponse.json({ meetings, count: meetings.length, isMock: false }, { status: 200 });
+  } catch (error) {
+    console.warn('[API GET /api/meetings] Error fetching meetings:', error);
+    return NextResponse.json({ error: 'Workspace data is unavailable' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const body = await req.json();
     const validation = CreateMeetingSchema.safeParse(body);
@@ -50,24 +52,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { title, description, organizationId, projectId, scheduledAt, durationSeconds, audioUrl } = validation.data;
+    const { title, description, projectId, scheduledAt, durationSeconds, audioUrl } = validation.data;
 
-    // Get fallback organization if not provided
-    let targetOrgId = organizationId;
-    if (!targetOrgId) {
-      const defaultOrg = await prisma.organization.findFirst();
-      targetOrgId = defaultOrg?.id;
+    if (projectId && !await prisma.project.findFirst({ where: { id: projectId, organizationId } })) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
-
-    if (!targetOrgId) {
-      return NextResponse.json({ error: 'No organization found. Please seed or create an organization first.' }, { status: 422 });
-    }
-
     const meeting = await prisma.meeting.create({
       data: {
         title,
         description,
-        organizationId: targetOrgId,
+        organizationId,
         projectId,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(),
         durationSeconds: durationSeconds || 0,
@@ -77,8 +71,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, meeting }, { status: 201 });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/meetings] Failed to create meeting:', error);
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

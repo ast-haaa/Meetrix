@@ -1,3 +1,4 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { decryptText } from '@/lib/crypto';
@@ -13,6 +14,9 @@ const JiraExportSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const body = await req.json();
     const validation = JiraExportSchema.safeParse(body);
@@ -31,7 +35,7 @@ export async function POST(req: NextRequest) {
     let userEmail: string | null = null;
     let apiToken: string | null = null;
 
-    const org = await prisma.organization.findFirst();
+    const org = { id: organizationId };
     if (org) {
       const setting = await prisma.integrationSetting.findUnique({
         where: { organizationId_provider: { organizationId: org.id, provider: 'JIRA' } },
@@ -110,8 +114,8 @@ export async function POST(req: NextRequest) {
       ticketUrl,
       message: `Jira ticket ${createdKey} created successfully!`,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/export/jira] Error:', error);
-    return NextResponse.json({ error: 'Failed to create Jira ticket', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to create Jira ticket' }, { status: 500 });
   }
 }

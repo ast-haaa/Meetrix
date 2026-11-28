@@ -1,17 +1,20 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { CreateDecisionSchema } from '@/lib/validations';
-import { MOCK_DECISIONS } from '@/lib/mockData';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
     const projectId = searchParams.get('projectId');
     const originMeetingId = searchParams.get('originMeetingId');
 
-    const where: any = {};
+    const where: import('@prisma/client').Prisma.DecisionWhereInput = { originMeeting: { organizationId } };
     if (status) where.status = status;
     if (projectId) where.projectId = projectId;
     if (originMeetingId) where.originMeetingId = originMeetingId;
@@ -20,8 +23,8 @@ export async function GET(req: NextRequest) {
       where,
       include: {
         originMeeting: { select: { title: true } },
-        actionItems: true,
-        followThroughs: {
+        actionItems: { where: { meeting: { organizationId } } },
+        followThroughs: { where: { reviewMeeting: { organizationId } },
           orderBy: { createdAt: 'desc' },
           take: 1,
         },
@@ -29,18 +32,17 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (decisions.length === 0) {
-      return NextResponse.json({ decisions: MOCK_DECISIONS, isMock: true }, { status: 200 });
-    }
-
-    return NextResponse.json({ decisions, count: decisions.length, isMock: false }, { status: 200 });
-  } catch (error: any) {
-    console.warn('[API GET /api/decisions] Database fetch fallback:', error.message);
-    return NextResponse.json({ decisions: MOCK_DECISIONS, isMock: true }, { status: 200 });
+return NextResponse.json({ decisions, count: decisions.length, isMock: false }, { status: 200 });
+  } catch (error) {
+    console.warn('[API GET /api/decisions] Database fetch fallback:', error);
+    return NextResponse.json({ error: 'Workspace data is unavailable' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const body = await req.json();
     const validation = CreateDecisionSchema.safeParse(body);
@@ -55,7 +57,7 @@ export async function POST(req: NextRequest) {
     const { originMeetingId, projectId, title, context, rationale, status, impactScore } = validation.data;
 
     // Check origin meeting exists
-    const meeting = await prisma.meeting.findUnique({ where: { id: originMeetingId } });
+    const meeting = await prisma.meeting.findUnique({ where: { id: originMeetingId, organizationId } });
     if (!meeting) {
       return NextResponse.json(
         { error: `Origin meeting with ID "${originMeetingId}" does not exist` },
@@ -63,6 +65,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (projectId && !await prisma.project.findFirst({ where: { id: projectId, organizationId } })) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
     const decision = await prisma.decision.create({
       data: {
         originMeetingId,
@@ -76,8 +81,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, decision }, { status: 201 });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/decisions] Creation error:', error);
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

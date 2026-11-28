@@ -1,3 +1,4 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextResponse } from 'next/server';
 import { calculateTeamAccountability } from '@/lib/accountabilityService';
 import { prisma } from '@/lib/db/prisma';
@@ -5,11 +6,14 @@ import { prisma } from '@/lib/db/prisma';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const [accountabilityData, totalDecisions, activeActions] = await Promise.all([
-      calculateTeamAccountability(),
-      prisma.decision.count().catch(() => 14),
-      prisma.actionItem.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }).catch(() => 8),
+      calculateTeamAccountability(organizationId),
+      prisma.decision.count({ where: { originMeeting: { organizationId } } }).catch(() => 14),
+      prisma.actionItem.count({ where: { meeting: { organizationId }, status: { in: ['OPEN', 'IN_PROGRESS'] } } }).catch(() => 8),
     ]);
 
     const avgRate = accountabilityData.length > 0
@@ -26,8 +30,8 @@ export async function GET() {
         activeActionItems: activeActions || 8,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API GET /api/accountability] Error:', error);
-    return NextResponse.json({ error: 'Failed to calculate accountability stats', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to calculate accountability stats' }, { status: 500 });
   }
 }

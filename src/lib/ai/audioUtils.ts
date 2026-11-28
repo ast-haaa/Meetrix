@@ -19,6 +19,12 @@ export interface AudioValidationResult {
   error?: string;
 }
 
+export function validateAudioUpload(file: File): AudioValidationResult {
+  if (file.size === 0) return { isValid: false, error: 'The recording is empty.' };
+  if (file.size > 500 * 1024 * 1024) return { isValid: false, error: 'The recording exceeds the 500 MB limit.' };
+  return validateAudioFormat(file.name, file.type);
+}
+
 /**
  * Validates audio file extension and MIME type.
  */

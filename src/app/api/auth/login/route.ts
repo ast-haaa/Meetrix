@@ -1,134 +1,52 @@
-import { NextResponse } from 'next/server';
-import { retiredGuestEmail } from '@/lib/workspaceSession';
+﻿import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
-import { adminCookie, adminMaxAge, createAdminSession, matchesAdminPassword } from '@/lib/adminSession';
+import { hashPassword, verifyPassword } from '@/lib/password';
+import { createWorkspaceSession, retiredGuestEmail, revokeWorkspaceSession, sessionCookieOptions, sessionMaxAge, workspaceCookie } from '@/lib/workspaceSession';
 
-export async function POST(request: Request) {
+const credentials = z.object({
+  email: z.email().trim().max(254).transform(value => value.toLowerCase()),
+  password: z.string().min(1).max(256),
+  name: z.string().trim().max(120).optional(),
+  mode: z.enum(['signin', 'signup']).default('signin'),
+});
+
+export async function POST(request: NextRequest) {
+  const parsed = credentials.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid email or password' }, { status: 400 });
+  const { email, password, name, mode } = parsed.data;
+  if (email === retiredGuestEmail) return NextResponse.json({ error: 'Sign in with your own Meetrix account.' }, { status: 403 });
+
   try {
-    let body: any;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json({ error: 'Invalid JSON request payload' }, { status: 400 });
-    }
-
-    const email = body?.email ? String(body.email).trim().toLowerCase() : '';
-    const password = body?.password ? String(body.password) : '';
-    const name = body?.name ? String(body.name).trim() : '';
-
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Email and password required' }, { status: 400 });
-    }
-
-    const configuredAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-    const isInitialAdminEmail = email === (configuredAdminEmail || 'admin@meetrix.ai');
-    if (email === retiredGuestEmail) {
-      return NextResponse.json({ error: 'Sign in with your own Meetrix account.' }, { status: 403 });
-    }
-    const displayName = name || email.split('@')[0];
-
-    let userData = {
-      id: 'usr-101',
-      email: email,
-      name: displayName,
-      role: 'member',
-    };
-
-    try {
-      let user = await prisma.user.findUnique({
-        where: { email },
+    if (mode === 'signup') {
+      if (password.length < 12) return NextResponse.json({ error: 'Use a password of at least 12 characters.' }, { status: 400 });
+      const passwordHash = await hashPassword(password);
+      const displayName = name || email.split('@')[0];
+      await prisma.$transaction(async tx => {
+        const organization = await tx.organization.create({ data: { name: 'Meetrix Workspace', slug: randomUUID() } });
+        const user = await tx.user.create({ data: { email, name: displayName, passwordHash } });
+        await tx.userOrganization.create({ data: { userId: user.id, organizationId: organization.id } });
+        await tx.owner.create({ data: { userId: user.id, organizationId: organization.id, name: displayName, email } });
       });
-
-      if ((isInitialAdminEmail || user?.role === 'ADMIN') && !matchesAdminPassword(password)) {
-        return NextResponse.json({ error: 'Invalid administrator credentials' }, { status: 401 });
-      }
-
-      if (!user) {
-        let org = await prisma.organization.findFirst();
-        if (!org) {
-          org = await prisma.organization.create({
-            data: {
-              name: 'Meetrix Workspace',
-              slug: 'meetrix-workspace',
-            },
-          });
-        }
-
-        const assignedRole = isInitialAdminEmail ? 'ADMIN' : 'MEMBER';
-
-        const owner = await prisma.owner.create({
-          data: {
-            name: displayName,
-            email: email,
-            organizationId: org.id,
-            role: assignedRole,
-          },
-        });
-
-        user = await prisma.user.create({
-          data: {
-            email,
-            name: displayName,
-            role: assignedRole,
-          },
-        });
-
-        await prisma.owner.update({
-          where: { id: owner.id },
-          data: { userId: user.id },
-        });
-      } else if (isInitialAdminEmail && user.role !== 'ADMIN') {
-        user = await prisma.user.update({
-          where: { id: user.id },
-          data: { role: 'ADMIN' },
-        });
-        await prisma.owner.updateMany({
-          where: { email },
-          data: { role: 'ADMIN' },
-        });
-      }
-
-      userData = {
-        id: user.id,
-        email: user.email,
-        name: user.name || displayName,
-        role: user.role.toLowerCase(),
-      };
-    } catch (dbErr) {
-      if (isInitialAdminEmail) return NextResponse.json({ error: 'Admin sign-in is unavailable' }, { status: 503 });
-      console.warn('Prisma DB lookup warning, proceeding with session auth:', dbErr);
+    }
+    const user = await prisma.user.findUnique({ where: { email }, include: { organizations: { orderBy: { organizationId: 'asc' }, take: 1 } } });
+    if (!await verifyPassword(password, user?.passwordHash) || !user || !user.organizations[0]) {
+      return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
     }
 
-    const isAdminUser = userData.role === 'admin';
-    const targetRedirect = isAdminUser ? '/admin/dashboard' : '/dashboard';
-
-    const response = NextResponse.json({
-      success: true,
-      user: userData,
-      redirectUrl: targetRedirect,
-    });
-
-    response.cookies.set('session_user', JSON.stringify(userData), {
-      httpOnly: false,
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-      sameSite: 'lax',
-    });
-
-    if (isAdminUser) {
-      response.cookies.set(adminCookie, createAdminSession(userData.id), {
-        httpOnly: true,
-        secure: new URL(request.url).protocol === 'https:',
-        sameSite: 'strict',
-        path: '/',
-        maxAge: adminMaxAge,
-      });
-    } else {
-      response.cookies.delete(adminCookie);
-    }
-
+    const membership = user.organizations[0];
+    await revokeWorkspaceSession(request.cookies.get(workspaceCookie)?.value);
+    const token = await createWorkspaceSession(user.id, membership.organizationId);
+    const role = membership.role.toLowerCase();
+    const response = NextResponse.json({ success: true, user: { id: user.id, email, name: user.name, role },
+      redirectUrl: role === 'admin' ? '/admin/dashboard' : '/dashboard' });
+    response.cookies.set(workspaceCookie, token, { ...sessionCookieOptions(request), maxAge: sessionMaxAge });
     return response;
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Login failed' }, { status: 500 });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      return NextResponse.json({ error: 'Could not register this account.' }, { status: 409 });
+    }
+    return NextResponse.json({ error: 'Authentication is unavailable.' }, { status: 503 });
   }
 }

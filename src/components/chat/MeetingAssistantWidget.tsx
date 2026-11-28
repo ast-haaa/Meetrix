@@ -41,7 +41,11 @@ export function MeetingAssistantWidget() {
       });
 
       const data = await res.json();
-      if (data.answer) {
+      if (res.status === 401) {
+        setMessages((prev) => [...prev, { role: 'assistant', text: 'Sign in to search your workspace meeting decisions.' }]);
+      } else if (!res.ok && typeof data.error === 'string') {
+        setMessages((prev) => [...prev, { role: 'assistant', text: data.error }]);
+      } else if (data.answer) {
         setMessages((prev) => [...prev, { role: 'assistant', text: data.answer }]);
       } else {
         setMessages((prev) => [

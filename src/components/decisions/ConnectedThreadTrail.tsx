@@ -54,7 +54,7 @@ export function ConnectedThreadTrail({ decisions }: ConnectedThreadTrailProps) {
                     {new Date(decision.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
                 </div>
-                <h4 className="text-sm font-sans font-bold text-[#1E1B4B]">"{decision.title}"</h4>
+                <h4 className="text-sm font-sans font-bold text-[#1E1B4B]">&quot;{decision.title}&quot;</h4>
                 <p className="text-xs font-sans text-[#475569] leading-relaxed font-medium">{decision.context}</p>
               </div>
 
@@ -95,7 +95,7 @@ export function ConnectedThreadTrail({ decisions }: ConnectedThreadTrailProps) {
                     </span>
                   </div>
                   <p className="text-xs font-sans text-[#1E1B4B] leading-relaxed bg-white p-3 rounded-xl border border-indigo-100 font-medium">
-                    "{decision.latestFollowThrough.evidenceText}"
+                    &quot;{decision.latestFollowThrough.evidenceText}&quot;
                   </p>
                 </div>
               ) : null}

@@ -1,8 +1,12 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { StoreTranscriptSchema } from '@/lib/validations';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ meetingId: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { meetingId } = await params;
     const body = await req.json();
@@ -16,7 +20,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ mee
     }
 
     // Verify meeting exists in DB or fallback
-    const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
+    const meeting = await prisma.meeting.findUnique({ where: { id: meetingId, organizationId } });
     if (!meeting) {
       return NextResponse.json({ error: `Meeting with ID "${meetingId}" not found` }, { status: 404 });
     }
@@ -61,7 +65,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ mee
 
     // Update meeting status
     await prisma.meeting.update({
-      where: { id: meetingId },
+      where: { id: meetingId, organizationId },
       data: { status: 'TRANSCRIBED' },
     });
 
@@ -74,8 +78,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ mee
       },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/meetings/[meetingId]/transcript] Error:', error);
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

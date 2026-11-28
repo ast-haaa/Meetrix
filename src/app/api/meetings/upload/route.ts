@@ -1,41 +1,44 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
-import { runTranscriptionAndDiarizationPipeline, processAndPersistMeetingAudio } from '@/lib/ai/whisperService';
+import { processAndPersistMeetingAudio } from '@/lib/ai/whisperService';
+import { validateAudioUpload } from '@/lib/ai/audioUtils';
 import { runComprehensiveExtraction } from '@/lib/ai/extractor';
 import { traceDecisionFollowThrough } from '@/lib/ai/decisionTracer';
 import { prisma } from '@/lib/db/prisma';
 import { MOCK_DECISIONS, MOCK_ACTION_ITEMS } from '@/lib/mockData';
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const formData = await req.formData();
-    const file = formData.get('file') as File | null;
+    const file = formData.get('file');
     const title = (formData.get('title') as string) || 'Audio Meeting Recording';
     const description = (formData.get('description') as string) || 'Ingested meeting audio';
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json(
         { error: 'No audio file uploaded. Please select a valid audio or video file.' },
         { status: 400 }
       );
     }
 
+    const validation = validateAudioUpload(file);
+    if (!validation.isValid) return NextResponse.json({ error: validation.error }, { status: 400 });
+
+    if (!process.env.OPENAI_API_KEY || !process.env.DEEPGRAM_API_KEY) {
+      return NextResponse.json({ error: 'OpenAI and Deepgram credentials are required for meeting analysis' }, { status: 503 });
+    }
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-
-    // Get default Organization for DB record
-    let org = await prisma.organization.findFirst();
-    if (!org) {
-      org = await prisma.organization.create({
-        data: { name: 'Meetrix Workspace', slug: 'meetrix-corp' },
-      });
-    }
 
     // 1. Create initial Meeting DB record
     const meeting = await prisma.meeting.create({
       data: {
         title: title || file.name,
         description,
-        organizationId: org.id,
+        organizationId,
         status: 'PROCESSING',
       },
     });
@@ -47,14 +50,14 @@ export async function POST(req: NextRequest) {
       // Fetch Past Context (Past Active Decisions & Past Open Action Items) for Cross-Meeting Audit
       const pastActiveDecisions = await prisma.decision.findMany({
         where: {
-          originMeetingId: { not: meeting.id },
+          originMeeting: { organizationId }, originMeetingId: { not: meeting.id },
           status: { in: ['ACTIVE', 'IN_PROGRESS', 'UNACTED_ALERT'] },
         },
       });
 
       const pastOpenActionItems = await prisma.actionItem.findMany({
         where: {
-          meetingId: { not: meeting.id },
+          meeting: { organizationId }, meetingId: { not: meeting.id },
           status: { in: ['OPEN', 'IN_PROGRESS'] },
         },
       });
@@ -106,7 +109,7 @@ export async function POST(req: NextRequest) {
       for (const repeatedId of audit.repeatedDecisionIds) {
         try {
           await prisma.decision.update({
-            where: { id: repeatedId },
+            where: { id: repeatedId, originMeeting: { organizationId } },
             data: { status: 'UNACTED_ALERT' },
           });
 
@@ -141,7 +144,7 @@ export async function POST(req: NextRequest) {
       for (const fulfilledId of audit.fulfilledDecisionIds) {
         try {
           await prisma.decision.update({
-            where: { id: fulfilledId },
+            where: { id: fulfilledId, originMeeting: { organizationId } },
             data: { status: 'FULFILLED' },
           });
         } catch (e) {
@@ -151,7 +154,7 @@ export async function POST(req: NextRequest) {
 
       // Update final meeting status
       const updatedMeeting = await prisma.meeting.update({
-        where: { id: meeting.id },
+        where: { id: meeting.id, organizationId },
         data: { status: 'ANALYZED' },
         include: {
           speakers: { include: { owner: true } },
@@ -172,7 +175,7 @@ export async function POST(req: NextRequest) {
       );
     } catch (pipelineError: any) {
       await prisma.meeting.update({
-        where: { id: meeting.id },
+        where: { id: meeting.id, organizationId },
         data: {
           status: 'FAILED',
           processingError: pipelineError.message,
@@ -188,8 +191,8 @@ export async function POST(req: NextRequest) {
         { status: 500 }
       );
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/meetings/upload] Server error:', error);
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

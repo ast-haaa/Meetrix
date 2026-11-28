@@ -1,16 +1,10 @@
-import { NextResponse } from 'next/server';
-import { adminCookie } from '@/lib/adminSession';
+﻿import { NextRequest, NextResponse } from 'next/server';
+import { revokeWorkspaceSession, sessionCookieOptions, workspaceCookie } from '@/lib/workspaceSession';
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  await revokeWorkspaceSession(request.cookies.get(workspaceCookie)?.value);
   const response = NextResponse.json({ success: true });
-  
-  // Clear auth session cookie
-  response.cookies.set('session_user', '', {
-    httpOnly: true,
-    path: '/',
-    maxAge: 0,
-  });
-
-  response.cookies.delete(adminCookie);
+  response.cookies.set(workspaceCookie, '', { ...sessionCookieOptions(request), maxAge: 0 });
+  response.cookies.delete('meetrix_admin');
   return response;
 }

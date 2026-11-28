@@ -154,7 +154,7 @@ export default function MeetingDetailPage() {
                     {utt.startTime}s - {utt.endTime}s
                   </span>
                 </div>
-                <p className="text-sm font-sans text-[#1E1B4B] leading-relaxed font-medium">"{utt.text}"</p>
+                <p className="text-sm font-sans text-[#1E1B4B] leading-relaxed font-medium">&quot;{utt.text}&quot;</p>
               </div>
             );
           })}

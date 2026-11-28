@@ -19,45 +19,8 @@ export async function runTranscriptionAndDiarizationPipeline(
     throw new Error(formatValidation.error);
   }
 
-  const apiKey = process.env.OPENAI_API_KEY || process.env.DEEPGRAM_API_KEY;
-
-  if (!apiKey) {
-    console.log('[Whisper Pipeline] No live API key found. Executing simulated Whisper + PyAnnote Diarization engine...');
-    await new Promise((res) => setTimeout(res, 1200));
-
-    const simulatedSegments: WhisperSegment[] = [
-      {
-        start: 0.0,
-        end: 14.5,
-        text: "Let's review our sprint architecture. We agreed to implement the Whisper API with speaker diarization to label utterances automatically.",
-      },
-      {
-        start: 15.0,
-        end: 32.2,
-        text: "I will build the audio ingestion pipeline to handle format validation, chunking for large files, and speaker attribution.",
-      },
-      {
-        start: 33.0,
-        end: 48.0,
-        text: "Excellent! Ensure all speaker-labeled utterances are persisted to the database and cross-referenced with past decisions.",
-      },
-    ];
-
-    const simulatedDiarization: DiarizationSegment[] = [
-      { speaker: 'SPEAKER_00', start: 0.0, end: 14.5 },
-      { speaker: 'SPEAKER_01', start: 15.0, end: 32.2 },
-      { speaker: 'SPEAKER_00', start: 33.0, end: 48.0 },
-    ];
-
-    const mergedUtterances = mergeTranscriptionWithDiarization(simulatedSegments, simulatedDiarization);
-    const fullText = mergedUtterances.map((u) => `${u.speakerLabel}: "${u.text}"`).join('\n');
-
-    return {
-      text: fullText,
-      durationSeconds: 180,
-      utterances: mergedUtterances,
-    };
-  }
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error('OpenAI credentials are required for transcription.');
 
   // 2. Audio Chanking for large files (> 25MB OpenAI Limit)
   const audioChunks = chunkAudioBuffer(audioBuffer);
@@ -77,6 +40,7 @@ export async function runTranscriptionAndDiarizationPipeline(
       formData.append('response_format', 'verbose_json');
 
       const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+          signal: AbortSignal.timeout(90_000),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -112,6 +76,7 @@ export async function runTranscriptionAndDiarizationPipeline(
       console.log('[Diarization API] Calling Deepgram API with speaker diarization enabled...');
       const diarRes = await withRetry(async () => {
         const res = await fetch('https://api.deepgram.com/v1/listen?diarize=true&punctuate=true', {
+          signal: AbortSignal.timeout(90_000),
           method: 'POST',
           headers: {
             Authorization: `Token ${deepgramKey}`,
@@ -133,9 +98,10 @@ export async function runTranscriptionAndDiarizationPipeline(
         });
       }
     }
-  } catch (diarErr: any) {
-    console.warn('[Diarization API] Diarization service fallback:', diarErr.message);
+  } catch {
+    throw new Error('Speaker diarization failed.');
   }
+  if (!diarizationSegments.length && allWhisperSegments.length) throw new Error('Speaker diarization returned no timestamps.');
 
   // 4. Merge Transcription + Diarization into clean speaker-labeled transcript
   const mergedUtterances = mergeTranscriptionWithDiarization(allWhisperSegments, diarizationSegments);

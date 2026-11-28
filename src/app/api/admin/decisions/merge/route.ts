@@ -26,25 +26,26 @@ export async function POST(req: NextRequest) {
     }
 
     const merged = await prisma.$transaction(async (tx) => {
-      const primary = await tx.decision.findUnique({ where: { id: primaryDecisionId } });
-      const secondary = await tx.decision.findUnique({ where: { id: secondaryDecisionId } });
+      const primary = await tx.decision.findUnique({ where: { id: primaryDecisionId, originMeeting: { organizationId: admin.organizationId } } });
+      const secondary = await tx.decision.findUnique({ where: { id: secondaryDecisionId, originMeeting: { organizationId: admin.organizationId } } });
       if (!primary || !secondary) return null;
 
       const existingReviews = await tx.followThroughTracking.findMany({
-        where: { decisionId: primaryDecisionId },
+        where: { decisionId: primaryDecisionId, reviewMeeting: { organizationId: admin.organizationId } },
         select: { reviewMeetingId: true },
       });
       await tx.followThroughTracking.updateMany({
-        where: { decisionId: secondaryDecisionId, reviewMeetingId: { notIn: existingReviews.map(review => review.reviewMeetingId) } },
+        where: { decisionId: secondaryDecisionId, reviewMeeting: { organizationId: admin.organizationId }, reviewMeetingId: { notIn: existingReviews.map(review => review.reviewMeetingId) } },
         data: { decisionId: primaryDecisionId },
       });
       await tx.actionItem.updateMany({
-        where: { decisionId: secondaryDecisionId },
+        where: { decisionId: secondaryDecisionId, meeting: { organizationId: admin.organizationId } },
         data: { decisionId: primaryDecisionId },
       });
-      await tx.decision.delete({ where: { id: secondaryDecisionId } });
+      await tx.decision.delete({ where: { id: secondaryDecisionId, originMeeting: { organizationId: admin.organizationId } } });
       await tx.adminAuditLog.create({
         data: {
+          organizationId: admin.organizationId,
           adminName: admin.name || admin.email,
           action: 'MERGE_DECISION',
           targetResource: primary.title,
@@ -64,8 +65,8 @@ export async function POST(req: NextRequest) {
       message: `Successfully merged "${secondary.title}" into "${primary.title}".`,
       primaryDecision: primary,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/admin/decisions/merge] Error:', error);
-    return NextResponse.json({ error: 'Failed to merge decisions', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to merge decisions' }, { status: 500 });
   }
 }

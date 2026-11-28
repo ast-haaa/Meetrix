@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { readWorkspaceSession } from '@/lib/workspaceSession';
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { prisma } from '@/lib/db/prisma';
 
 const taskSchema = z.object({
@@ -22,10 +22,11 @@ const scheduleSchema = z.object({
   tasks: z.array(taskSchema).max(50).default([]),
 });
 
-export async function GET(request: NextRequest) {
-  if (!readWorkspaceSession(request.cookies.get('session_user')?.value)) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
+export async function GET() {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   try {
-    const organization = await prisma.organization.findFirst({ select: { id: true } });
+    const organization = { id: workspace.organizationId };
     const owners = organization ? await prisma.owner.findMany({
       where: { organizationId: organization.id },
       select: { id: true, name: true },
@@ -41,7 +42,8 @@ export async function GET(request: NextRequest) {
 class UnknownAssigneeError extends Error {}
 
 export async function POST(request: NextRequest) {
-  if (!readWorkspaceSession(request.cookies.get('session_user')?.value)) return NextResponse.json({ error: 'Sign in to schedule a meeting.' }, { status: 401 });
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const parsed = scheduleSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Check the meeting details and task assignments.' }, { status: 400 });
@@ -51,11 +53,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const meeting = await prisma.$transaction(async tx => {
-      const organization = await tx.organization.findFirst() ?? await tx.organization.upsert({
-        where: { slug: 'meetrix-workspace' },
-        update: {},
-        create: { name: 'Meetrix Workspace', slug: 'meetrix-workspace' },
-      });
+      const organization = { id: workspace.organizationId };
       const created = await tx.meeting.create({
         data: {
           title,

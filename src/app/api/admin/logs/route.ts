@@ -9,6 +9,7 @@ export async function GET() {
     const admin = await getAdmin();
     if (!admin) return adminDenied();
     const logs = await prisma.adminAuditLog.findMany({
+      where: { organizationId: admin.organizationId },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -24,8 +25,8 @@ export async function GET() {
         createdAt: l.createdAt.toISOString(),
       })),
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API GET /api/admin/logs] Error:', error);
-    return NextResponse.json({ error: 'Failed to fetch admin audit logs', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch admin audit logs' }, { status: 500 });
   }
 }

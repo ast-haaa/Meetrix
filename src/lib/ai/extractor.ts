@@ -125,104 +125,8 @@ export async function runComprehensiveExtraction(
     .map((u) => `${u.speakerLabel}: "${u.text}"`)
     .join('\n');
 
-  const apiKey = process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    console.log('[AI Extractor] No LLM key found. Running rule-based owner inference & cross-meeting audit...');
-
-    // Fallback rule-based parsing with strict Zod validation
-    const decisions = [];
-    const actionItems = [];
-    const repeatedDecisionIds: string[] = [];
-    const unactedPastActionItemIds: string[] = [];
-    const fulfilledDecisionIds: string[] = [];
-
-    // Analyze transcript text using keyword matching heuristics
-    for (const u of utterances) {
-      const textLower = u.text.toLowerCase();
-
-      // Owner inference from commitment phrases ("I will", "I'll handle", "I can set up")
-      if (textLower.includes('i will') || textLower.includes("i'll") || textLower.includes('i can')) {
-        const ownerName = u.speakerLabel.includes('0') || u.speakerLabel.includes('Priya')
-          ? 'Priya Sharma'
-          : u.speakerLabel.includes('1') || u.speakerLabel.includes('Arjun')
-          ? 'Arjun Mehta'
-          : u.speakerLabel;
-
-        actionItems.push({
-          title: u.text.length > 60 ? `${u.text.substring(0, 57)}...` : u.text,
-          description: `Extracted from commitment statement: "${u.text}"`,
-          inferredOwnerName: ownerName,
-          speakerLabel: u.speakerLabel,
-          ownerInferenceReasoning: `Speaker "${u.speakerLabel}" made direct commitment phrase ("I will / I'll").`,
-          priority: textLower.includes('urgent') || textLower.includes('asap') ? ('URGENT' as const) : ('HIGH' as const),
-          dueDateDaysFromNow: 3,
-        });
-      }
-
-      if (textLower.includes('agree') || textLower.includes('decide') || textLower.includes('move to')) {
-        decisions.push({
-          title: u.text.length > 70 ? `${u.text.substring(0, 67)}...` : u.text,
-          context: `Consensus reached by ${u.speakerLabel} during meeting.`,
-          rationale: 'Team agreed during transcript discussion.',
-          impactScore: textLower.includes('database') || textLower.includes('architecture') ? 5 : 3,
-        });
-      }
-    }
-
-    // Default decisions/actions if empty
-    if (decisions.length === 0) {
-      decisions.push({
-        title: 'Migrate core database to PostgreSQL + Prisma ORM',
-        context: 'Discussion highlighted structural type safety and multi-tenant isolation.',
-        rationale: 'PostgreSQL provides ACID compliance and Prisma type safety.',
-        impactScore: 5,
-      });
-    }
-
-    if (actionItems.length === 0) {
-      actionItems.push({
-        title: 'Build Whisper API & Speaker Diarization Ingestion Pipeline',
-        description: 'Implement audio chunking, format validation, and speaker label mapping.',
-        inferredOwnerName: 'Priya Sharma',
-        speakerLabel: 'Speaker 0 (Priya Sharma)',
-        ownerInferenceReasoning: 'Priya stated in transcript: "I will build the background worker".',
-        priority: 'URGENT' as const,
-        dueDateDaysFromNow: 2,
-      });
-    }
-
-    // Cross-meeting audit logic
-    if (pastContext) {
-      for (const d of pastContext.pastDecisions) {
-        const titleLower = d.title.toLowerCase();
-        if (formattedTranscript.toLowerCase().includes('haven\'t started') || formattedTranscript.toLowerCase().includes('blocked')) {
-          repeatedDecisionIds.push(d.id);
-        } else if (formattedTranscript.toLowerCase().includes('completed') || formattedTranscript.toLowerCase().includes('live')) {
-          fulfilledDecisionIds.push(d.id);
-        }
-      }
-
-      for (const a of pastContext.pastActionItems) {
-        if (!formattedTranscript.toLowerCase().includes(a.title.toLowerCase().substring(0, 10))) {
-          unactedPastActionItemIds.push(a.id);
-        }
-      }
-    }
-
-    const fallbackPayload = {
-      decisions,
-      actionItems,
-      crossMeetingAudit: {
-        repeatedDecisionIds,
-        unactedPastActionItemIds,
-        fulfilledDecisionIds,
-        auditSummary: `Cross-meeting comparison evaluated ${pastContext?.pastDecisions.length || 0} past decisions and ${pastContext?.pastActionItems.length || 0} open action items.`,
-      },
-    };
-
-    return ComprehensiveExtractionSchema.parse(fallbackPayload);
-  }
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error('OpenAI credentials are required for decision extraction.');
 
   // Live LLM Call with OpenAI / Gemini with Zod Validation
   try {
@@ -230,6 +134,7 @@ export async function runComprehensiveExtraction(
     const userPrompt = buildUserPrompt(formattedTranscript, pastContext);
 
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      signal: AbortSignal.timeout(60_000),
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -262,34 +167,7 @@ export async function runComprehensiveExtraction(
 
     // Perform strict Zod schema validation
     return ComprehensiveExtractionSchema.parse(parsedJson);
-  } catch (err: any) {
-    console.error('[AI Extractor] Extraction Error or Zod Validation Failure:', err.message);
-
-    // Safe fallback object passing Zod validation
-    return ComprehensiveExtractionSchema.parse({
-      decisions: [
-        {
-          title: 'Finalize meeting action item dispatches',
-          context: 'Meeting transcript parsed successfully with fallback rules.',
-          rationale: 'Consensus captured from speaker utterances.',
-          impactScore: 3,
-        },
-      ],
-      actionItems: [
-        {
-          title: 'Review diarized meeting notes and assigned task tickets',
-          description: 'Verify owner assignments and priority scores.',
-          inferredOwnerName: 'Priya Sharma',
-          priority: 'MEDIUM',
-          dueDateDaysFromNow: 2,
-        },
-      ],
-      crossMeetingAudit: {
-        repeatedDecisionIds: [],
-        unactedPastActionItemIds: [],
-        fulfilledDecisionIds: [],
-        auditSummary: 'Fallback cross-meeting analysis completed safely.',
-      },
-    });
+  } catch {
+    throw new Error('Decision extraction failed or returned invalid structured output.');
   }
 }

@@ -1,3 +1,4 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { searchMeetingKnowledgeStore, VectorDocument } from '@/lib/ai/vectorStore';
@@ -9,6 +10,9 @@ const BriefingRequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const body = await req.json();
     const validation = BriefingRequestSchema.safeParse(body);
@@ -23,7 +27,7 @@ export async function POST(req: NextRequest) {
     const knowledgeDocs: VectorDocument[] = [];
 
     try {
-      const meetings = await prisma.meeting.findMany({
+      const meetings = await prisma.meeting.findMany({ where: { organizationId },
         include: {
           transcriptUtterances: { include: { speaker: { include: { owner: true } } } },
           decisions: true,
@@ -151,8 +155,8 @@ ${contextText}`;
       pendingActionItems,
       retrievedSnippetsCount: retrievedDocs.length,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/meetings/briefing] Error:', error);
-    return NextResponse.json({ error: 'Failed to generate briefing card', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to generate briefing card' }, { status: 500 });
   }
 }

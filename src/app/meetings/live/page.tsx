@@ -153,7 +153,9 @@ export default function LiveMeetingPage() {
       console.error('Failed to start recording:', err);
       setMicPermissionError(err.message || 'Microphone access denied. Please allow microphone permissions.');
       setIsRecording(false);
-    setMicStream(null);
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      setMicStream(null);
     }
   };
 
@@ -167,7 +169,9 @@ export default function LiveMeetingPage() {
     if ((window as any).__streamTimer) clearInterval((window as any).__streamTimer);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     }
+    setMicStream(null);
 
     if (mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();

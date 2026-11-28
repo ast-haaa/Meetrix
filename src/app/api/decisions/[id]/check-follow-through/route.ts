@@ -1,3 +1,4 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { CheckFollowThroughSchema } from '@/lib/validations';
@@ -5,6 +6,9 @@ import { traceDecisionFollowThrough } from '@/lib/ai/decisionTracer';
 import { MOCK_DECISIONS } from '@/lib/mockData';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id: decisionId } = await params;
     const body = await req.json();
@@ -21,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Fetch decision and review meeting from DB or mock fallback
     let decision = await prisma.decision.findUnique({
-      where: { id: decisionId },
+      where: { id: decisionId, originMeeting: { organizationId } },
     });
 
     if (!decision) {
@@ -48,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Fetch review meeting transcript
     const reviewMeeting = await prisma.meeting.findUnique({
-      where: { id: reviewMeetingId },
+      where: { id: reviewMeetingId, organizationId },
       include: { transcriptUtterances: { orderBy: { sequence: 'asc' } } },
     });
 
@@ -94,7 +98,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         // Update Decision status if unacted alert flagged
         if (result.flaggedUnacted) {
           await prisma.decision.update({
-            where: { id: decisionId },
+            where: { id: decisionId, originMeeting: { organizationId } },
             data: { status: 'UNACTED_ALERT' },
           });
         }
@@ -118,8 +122,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/decisions/[id]/check-follow-through] Error:', error);
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

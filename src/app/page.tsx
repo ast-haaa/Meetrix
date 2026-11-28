@@ -114,7 +114,7 @@ export default function HomePage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name }),
+        body: JSON.stringify({ email, password, name, mode: authMode }),
       });
 
       const data = await res.json();
@@ -175,6 +175,18 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center space-x-3.5">
+            <details className="relative lg:hidden">
+              <summary className="list-none cursor-pointer rounded-xl px-2 py-2 text-xs font-semibold text-[#1E1B4B]">Menu</summary>
+              <div className="motion-dropdown absolute right-0 top-full mt-2 grid w-44 gap-1 rounded-xl border border-indigo-100 bg-white p-2 text-xs font-semibold text-[#1E1B4B] shadow-lg"
+                onClick={(event) => {
+                  if (event.target instanceof HTMLAnchorElement) event.currentTarget.closest('details')?.removeAttribute('open');
+                }}>
+                <a className="rounded-lg px-3 py-2 hover:bg-indigo-50" href="#capabilities">Capabilities</a>
+                <a className="rounded-lg px-3 py-2 hover:bg-indigo-50" href="#demo">Interactive Demo</a>
+                <a className="rounded-lg px-3 py-2 hover:bg-indigo-50" href="#accountability">Team Reliability</a>
+                <a className="rounded-lg px-3 py-2 hover:bg-indigo-50" href="#auth-section" onClick={() => setAuthMode('signin')}>Sign In</a>
+              </div>
+            </details>
             <a
               href="/login?mode=signup"
               className="inline-flex px-4 sm:px-5 py-2.5 rounded-full motion-magnetic btn-indigo-glow text-xs font-bold transition"
@@ -240,7 +252,7 @@ export default function HomePage() {
           ) : (
             <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-mono font-bold flex items-center justify-center space-x-2 shadow-md animate-in fade-in zoom-in duration-300">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>You're on the priority waitlist! Check your inbox for early access.</span>
+              <span>You&apos;re on the priority waitlist! Check your inbox for early access.</span>
             </div>
           )}
         </div>
@@ -573,7 +585,7 @@ export default function HomePage() {
                     <span className="text-[10px] text-emerald-600">Active</span>
                   </div>
                   <p className="text-xs text-[#475569] leading-relaxed">
-                    "⚡ Decision #DEC-104 assigned to Alex Rivera is approaching 14-day SLA deadline. Auto-escalated to channel."
+                    &quot;⚡ Decision #DEC-104 assigned to Alex Rivera is approaching 14-day SLA deadline. Auto-escalated to channel.&quot;
                   </p>
                 </div>
 
@@ -583,7 +595,7 @@ export default function HomePage() {
                     <span className="text-[10px] text-emerald-600">Active</span>
                   </div>
                   <p className="text-xs text-[#475569] leading-relaxed">
-                    "📌 Decision #DEC-302 converted to Jira ticket PROJ-842 with designated assignee."
+                    &quot;📌 Decision #DEC-302 converted to Jira ticket PROJ-842 with designated assignee.&quot;
                   </p>
                 </div>
               </div>

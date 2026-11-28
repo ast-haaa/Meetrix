@@ -43,3 +43,5 @@ next-env.d.ts
 # pdf files
 *.pdf
 
+/private-audio/
+

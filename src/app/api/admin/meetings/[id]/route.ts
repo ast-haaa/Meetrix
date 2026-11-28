@@ -13,7 +13,7 @@ export async function DELETE(
 
     // Check if meeting exists
     const existingMeeting = await prisma.meeting.findUnique({
-      where: { id },
+      where: { id, organizationId: admin.organizationId },
     });
 
     if (!existingMeeting) {
@@ -22,9 +22,10 @@ export async function DELETE(
 
     // Delete meeting with cascading deletes on related tables
     await prisma.$transaction([
-      prisma.meeting.delete({ where: { id } }),
+      prisma.meeting.delete({ where: { id, organizationId: admin.organizationId } }),
       prisma.adminAuditLog.create({
         data: {
+          organizationId: admin.organizationId,
           adminName: admin.name || admin.email,
           action: 'DELETE_MEETING',
           targetResource: existingMeeting.title,
@@ -40,8 +41,8 @@ export async function DELETE(
       message: `Meeting "${existingMeeting.title}" and all related decisions/action items deleted from database.`,
       deletedMeetingId: id,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API DELETE /api/admin/meetings/[id]] Error:', error);
-    return NextResponse.json({ error: 'Failed to delete meeting from database', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to delete meeting from database' }, { status: 500 });
   }
 }

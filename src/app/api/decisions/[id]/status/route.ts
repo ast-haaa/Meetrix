@@ -1,36 +1,27 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
-import { MOCK_DECISIONS } from '@/lib/mockData';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const { id: decisionId } = await params;
 
     const decision = await prisma.decision.findUnique({
-      where: { id: decisionId },
+      where: { id: decisionId, originMeeting: { organizationId } },
       include: {
         originMeeting: true,
-        actionItems: { include: { assignee: true } },
-        followThroughs: {
+        actionItems: { where: { meeting: { organizationId } }, include: { assignee: { select: { id: true, name: true, email: true } } } },
+        followThroughs: { where: { reviewMeeting: { organizationId } },
           include: { reviewMeeting: true },
           orderBy: { createdAt: 'desc' },
         },
       },
     });
 
-    if (!decision) {
-      const mock = MOCK_DECISIONS.find((d) => d.id === decisionId) || MOCK_DECISIONS[0];
-      return NextResponse.json(
-        {
-          decisionId,
-          status: mock.status,
-          impactScore: mock.impactScore,
-          history: mock.latestFollowThrough ? [mock.latestFollowThrough] : [],
-          isMock: true,
-        },
-        { status: 200 }
-      );
-    }
+    if (!decision) return NextResponse.json({ error: 'Decision not found' }, { status: 404 });
 
     return NextResponse.json(
       {
@@ -45,7 +36,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       },
       { status: 200 }
     );
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error', message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

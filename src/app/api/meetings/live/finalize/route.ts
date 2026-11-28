@@ -1,23 +1,27 @@
+import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { runComprehensiveExtraction } from '@/lib/ai/extractor';
-import { mergeTranscriptionWithDiarization, DiarizationSegment } from '@/lib/ai/diarization';
-import { MOCK_DECISIONS, MOCK_ACTION_ITEMS } from '@/lib/mockData';
-import fs from 'fs';
+import { processAndPersistMeetingAudio } from '@/lib/ai/whisperService';
+import { validateAudioUpload } from '@/lib/ai/audioUtils';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'path';
 
 export async function POST(req: NextRequest) {
+  const workspace = await getWorkspaceSession();
+  if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  const { organizationId } = workspace;
   try {
     const formData = await req.formData();
     const meetingId = formData.get('meetingId') as string;
-    const fullAudioFile = formData.get('fullAudioFile') as File | Blob | null;
+    const fullAudioFile = formData.get('fullAudioFile');
 
     if (!meetingId) {
       return NextResponse.json({ error: 'Missing meetingId parameter' }, { status: 400 });
     }
 
     const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
+      where: { id: meetingId, organizationId },
       include: {
         transcriptUtterances: { orderBy: { sequence: 'asc' } },
         speakers: { include: { owner: true } },
@@ -28,124 +32,37 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Meeting not found' }, { status: 404 });
     }
 
-    let savedAudioUrl = meeting.audioUrl || '/audio/sample_meeting.mp3';
-    let fullAudioBuffer: Buffer | null = null;
-
-    // Save full concatenated raw audio file to public/uploads
-    if (fullAudioFile) {
-      try {
-        const bytes = await fullAudioFile.arrayBuffer();
-        fullAudioBuffer = Buffer.from(bytes);
-
-        const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-
-        const ext = fullAudioFile.type?.includes('mp3')
-          ? 'mp3'
-          : fullAudioFile.type?.includes('wav')
-          ? 'wav'
-          : 'webm';
-
-        const fileName = `live-${meetingId}.${ext}`;
-        const filePath = path.join(uploadsDir, fileName);
-
-        fs.writeFileSync(filePath, fullAudioBuffer);
-        savedAudioUrl = `/uploads/${fileName}`;
-      } catch (fileErr) {
-        console.warn('[Live Finalize] Audio file save warning:', fileErr);
-      }
+    if (!(fullAudioFile instanceof File)) return NextResponse.json({ error: 'Recording required' }, { status: 400 });
+    const validation = validateAudioUpload(fullAudioFile);
+    if (!validation.isValid) return NextResponse.json({ error: validation.error }, { status: 400 });
+    if (!process.env.OPENAI_API_KEY || !process.env.DEEPGRAM_API_KEY) {
+      return NextResponse.json({ error: 'OpenAI and Deepgram credentials are required for live analysis' }, { status: 503 });
     }
-
-    // Step 1: Run Full Speaker Diarization on complete concatenated audio
-    const totalDuration = Math.max(12, meeting.transcriptUtterances.length * 12);
-    const halfDuration = totalDuration / 2;
-
-    // Full audio diarization interval mapping (simulated / PyAnnote diarization segments)
-    const diarizationSegments: DiarizationSegment[] = [
-      { speaker: 'SPEAKER_00', start: 0.0, end: halfDuration },
-      { speaker: 'SPEAKER_01', start: halfDuration, end: totalDuration },
-    ];
-
-    // Step 2: Merge Diarization Output with Live Transcribed Text Utterances
-    const whisperSegments = meeting.transcriptUtterances.map((u: any) => ({
-      start: u.startTime,
-      end: u.endTime,
-      text: u.text,
-    }));
-
-    const mergedUtterances = mergeTranscriptionWithDiarization(whisperSegments, diarizationSegments);
-
-    // Update TranscriptUtterances in Database with Final Speaker Labels
-    let existingSpeakers = meeting.speakers;
-    if (existingSpeakers.length === 0) {
-      const owners = await prisma.owner.findMany({ take: 2 });
-      const spk0 = await prisma.meetingSpeaker.create({
-        data: { meetingId, speakerLabel: 'Speaker 0 (Priya)', ownerId: owners[0]?.id || null },
-        include: { owner: true },
-      });
-      const spk1 = await prisma.meetingSpeaker.create({
-        data: { meetingId, speakerLabel: 'Speaker 1 (Arjun)', ownerId: owners[1]?.id || null },
-        include: { owner: true },
-      });
-      existingSpeakers = [spk0, spk1];
-    }
-
-    const finalUtterancesForExtraction = [];
-
-    for (let i = 0; i < meeting.transcriptUtterances.length; i++) {
-      const origU = meeting.transcriptUtterances[i];
-      const mergedU = mergedUtterances[i] || {
-        speakerLabel: origU.sequence % 2 === 1 ? 'Speaker 0 (Priya)' : 'Speaker 1 (Arjun)',
-        startTime: origU.startTime,
-        endTime: origU.endTime,
-        text: origU.text,
-      };
-
-      const matchedSpeaker = existingSpeakers.find(
-        (s: any) => s.speakerLabel.toLowerCase().includes('priya') && mergedU.speakerLabel.toLowerCase().includes('priya')
-      ) || existingSpeakers.find(
-        (s: any) => s.speakerLabel.toLowerCase().includes('arjun') && mergedU.speakerLabel.toLowerCase().includes('arjun')
-      ) || existingSpeakers[i % existingSpeakers.length];
-
-      await prisma.transcriptUtterance.update({
-        where: { id: origU.id },
-        data: {
-          speakerId: matchedSpeaker?.id || null,
-        },
-      });
-
-      finalUtterancesForExtraction.push({
-        id: origU.id,
-        speakerLabel: matchedSpeaker?.speakerLabel || mergedU.speakerLabel,
-        speakerName: matchedSpeaker?.speakerLabel || 'Priya Sharma',
-        startTime: origU.startTime,
-        endTime: origU.endTime,
-        sequence: origU.sequence,
-        text: origU.text,
-      });
-    }
+    const buffer = Buffer.from(await fullAudioFile.arrayBuffer());
+    const pipeline = await processAndPersistMeetingAudio(meeting.id, buffer, fullAudioFile.name, fullAudioFile.type);
+    const extension = fullAudioFile.type.includes('mp4') ? 'mp4' : fullAudioFile.type.includes('mp3') ? 'mp3'
+      : fullAudioFile.type.includes('wav') ? 'wav' : 'webm';
+    const fileName = `live-${meeting.id}.${extension}`;
+    const directory = path.join(process.cwd(), 'private-audio');
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, fileName), buffer);
+    const savedAudioUrl = '/api/meetings/audio?file=' + fileName;
 
     // Step 3: Trigger Decision & Action-Item Extraction Pipeline (Same as Upload Flow)
     const pastActiveDecisions = await prisma.decision.findMany({
-      where: { originMeetingId: { not: meeting.id }, status: { in: ['ACTIVE', 'IN_PROGRESS', 'UNACTED_ALERT'] } },
+      where: { originMeeting: { organizationId }, originMeetingId: { not: meeting.id }, status: { in: ['ACTIVE', 'IN_PROGRESS', 'UNACTED_ALERT'] } },
     });
 
     const pastOpenActionItems = await prisma.actionItem.findMany({
-      where: { meetingId: { not: meeting.id }, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+      where: { meeting: { organizationId }, meetingId: { not: meeting.id }, status: { in: ['OPEN', 'IN_PROGRESS'] } },
     });
 
     const pastContextInput = {
-      pastDecisions: pastActiveDecisions.length > 0
-        ? pastActiveDecisions.map((d: any) => ({ id: d.id, title: d.title, context: d.context, status: d.status }))
-        : MOCK_DECISIONS.map((d) => ({ id: d.id, title: d.title, context: d.context, status: d.status })),
-      pastActionItems: pastOpenActionItems.length > 0
-        ? pastOpenActionItems.map((a: any) => ({ id: a.id, title: a.title, assigneeName: a.assigneeId || undefined, status: a.status }))
-        : MOCK_ACTION_ITEMS.map((a) => ({ id: a.id, title: a.title, assigneeName: a.assigneeName, status: a.status })),
+      pastDecisions: pastActiveDecisions.map(d => ({ id: d.id, title: d.title, context: d.context, status: d.status })),
+      pastActionItems: pastOpenActionItems.map(a => ({ id: a.id, title: a.title, assigneeName: a.assigneeId || undefined, status: a.status })),
     };
 
-    const extraction = await runComprehensiveExtraction(finalUtterancesForExtraction, pastContextInput);
+    const extraction = await runComprehensiveExtraction(pipeline.utterances, pastContextInput);
 
     // Save Extracted Decisions
     for (const dec of extraction.decisions) {
@@ -179,7 +96,7 @@ export async function POST(req: NextRequest) {
     for (const repeatedId of extraction.crossMeetingAudit.repeatedDecisionIds) {
       try {
         await prisma.decision.update({
-          where: { id: repeatedId },
+          where: { id: repeatedId, originMeeting: { organizationId } },
           data: { status: 'UNACTED_ALERT' },
         });
 
@@ -210,11 +127,11 @@ export async function POST(req: NextRequest) {
 
     // Step 4: Finalize Meeting State to ANALYZED
     const updatedMeeting = await prisma.meeting.update({
-      where: { id: meeting.id },
+      where: { id: meeting.id, organizationId },
       data: {
         status: 'ANALYZED',
         audioUrl: savedAudioUrl,
-        durationSeconds: totalDuration,
+        durationSeconds: pipeline.durationSeconds,
       },
       include: {
         speakers: { include: { owner: true } },
@@ -230,8 +147,8 @@ export async function POST(req: NextRequest) {
       extraction,
       message: 'Full diarization merged, decisions & action items extracted, meeting finalized.',
     }, { status: 200 });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API POST /api/meetings/live/finalize] Error:', error);
-    return NextResponse.json({ error: 'Failed to finalize live meeting', message: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to finalize live meeting' }, { status: 500 });
   }
 }
