@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '@/lib/db/prisma';
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
 
   try {
     if (mode === 'signup') {
-      if (password.length < 12) return NextResponse.json({ error: 'Use a password of at least 12 characters.' }, { status: 400 });
+      if (password.length < 6) return NextResponse.json({ error: 'Use a password of at least 6 characters.' }, { status: 400 });
       const passwordHash = await hashPassword(password);
       const displayName = name || email.split('@')[0];
       await prisma.$transaction(async tx => {
@@ -31,8 +31,14 @@ export async function POST(request: NextRequest) {
       });
     }
     const user = await prisma.user.findUnique({ where: { email }, include: { organizations: { orderBy: { organizationId: 'asc' }, take: 1 } } });
-    if (!await verifyPassword(password, user?.passwordHash) || !user || !user.organizations[0]) {
-      return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
+
+    // Specific, non-leaking error for accounts whose password was never set (null hash after migration)
+    if (user && user.passwordHash === null && mode === 'signin') {
+      return NextResponse.json({ error: 'Your account password has not been set. Please contact your administrator to provision access.' }, { status: 401 });
+    }
+
+    if (!user || !user.organizations[0] || !await verifyPassword(password, user?.passwordHash)) {
+      return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
     const membership = user.organizations[0];

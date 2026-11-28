@@ -9,7 +9,7 @@ if (!datasourceUrl || !email || !organizationId || !['MEMBER', 'ADMIN'].includes
 }
 if (process.stdin.isTTY) throw new Error('Provide the new password through private standard input.');
 const password = readFileSync(0, 'utf8').replace(/\r?\n$/, '');
-if (password.length < 12 || password.length > 256) throw new Error('Password must be 12–256 characters.');
+if (password.length < 6 || password.length > 256) throw new Error('Password must be 6–256 characters.');
 const prisma = new PrismaClient({ datasourceUrl });
 try {
   const passwordHash = await hashPassword(password);

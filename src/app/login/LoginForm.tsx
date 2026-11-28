@@ -2,15 +2,16 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Lock, Mail, Zap } from 'lucide-react';
+import { ArrowRight, Lock, Mail, User, Zap } from 'lucide-react';
 import { MeetrixLogo } from '@/components/brand/MeetrixLogo';
 
 export default function LoginForm({ initialMode }: { initialMode: 'signin' | 'signup' }) {
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot'>(initialMode);
-  const [email, setEmail] = useState('');
+  const [name, setName]       = useState('');
+  const [email, setEmail]     = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError]     = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -22,26 +23,62 @@ export default function LoginForm({ initialMode }: { initialMode: 'signin' | 'si
     if (authMode === 'forgot') {
       setTimeout(() => {
         setLoading(false);
-        setSuccessMessage(`Password reset link sent to ${email || 'your email'}! Check your inbox.`);
+        setSuccessMessage(`If an account exists for ${email || 'that email'}, a reset link will be sent shortly.`);
       }, 600);
       return;
     }
 
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, mode: authMode }),
-      });
+    // Client-side validation before hitting the network
+    if (authMode === 'signup' && password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      setLoading(false);
+      return;
+    }
 
-      const data = await res.json();
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
+      let res: Response;
+      try {
+        res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim().toLowerCase(), password, name: name.trim() || undefined, mode: authMode }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      // Handle non-JSON or network-level errors
+      const contentType = res.headers.get('content-type') ?? '';
+      const data = contentType.includes('application/json')
+        ? await res.json()
+        : { error: 'Unexpected server response. Please try again.' };
+
+      if (res.status === 503) {
+        throw new Error('Authentication service is temporarily unavailable. Please try again in a moment.');
+      }
+      if (res.status === 409) {
+        throw new Error(data.error || 'An account with this email already exists. Try signing in instead.');
+      }
+      if (res.status === 403) {
+        throw new Error(data.error || 'This account is not permitted to sign in.');
+      }
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Authentication failed');
+        throw new Error(data.error || 'Invalid email or password.');
       }
 
       window.location.href = data.redirectUrl || '/dashboard';
-    } catch (err: any) {
-      setError(err.message || 'Authentication failed');
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setError('The request timed out. Check your connection and try again.');
+      } else if (err instanceof TypeError && err.message.toLowerCase().includes('fetch')) {
+        setError('Could not reach the server. Check your internet connection.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Authentication failed. Please try again.');
+      }
       setLoading(false);
     }
   };
@@ -82,12 +119,12 @@ export default function LoginForm({ initialMode }: { initialMode: 'signin' | 'si
 
           {/* Mode Switcher Pill Bar */}
           {authMode !== 'forgot' && (
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0B0D17] border border-[#1D2238]">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F1F3FA]/5 border border-[#1D2238]">
               <button
                 onClick={() => setAuthMode('signin')}
                 className={`py-2 rounded-lg text-xs font-sans transition ${
                   authMode === 'signin'
-                    ? 'bg-[#1A1E33] text-[#818CF8] font-bold border border-[#2D3554]'
+                    ? 'bg-white/10 text-white font-bold shadow-sm'
                     : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
@@ -97,7 +134,7 @@ export default function LoginForm({ initialMode }: { initialMode: 'signin' | 'si
                 onClick={() => setAuthMode('signup')}
                 className={`py-2 rounded-lg text-xs font-sans transition ${
                   authMode === 'signup'
-                    ? 'bg-[#1A1E33] text-[#818CF8] font-bold border border-[#2D3554]'
+                    ? 'bg-[#6366F1] text-white font-bold shadow-sm'
                     : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
@@ -120,6 +157,24 @@ export default function LoginForm({ initialMode }: { initialMode: 'signin' | 'si
 
           {/* Form */}
           <form onSubmit={handleLogin} className="space-y-4 font-sans text-xs">
+
+            {/* Full Name – signup only */}
+            {authMode === 'signup' && (
+              <div className="space-y-1.5">
+                <label className="text-[#94A3B8] font-medium">Full Name</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Alex Rivera"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full bg-[#0B0D17] border border-[#1D2238] rounded-xl pl-10 pr-4 py-3 text-xs text-[#F8FAFC] placeholder-[#94A3B8] focus:outline-none focus:border-[#818CF8] transition"
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <label className="text-[#94A3B8] font-medium">Work Email</label>
               <div className="relative">
@@ -161,22 +216,32 @@ export default function LoginForm({ initialMode }: { initialMode: 'signin' | 'si
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3.5 rounded-xl btn-iris-glow font-bold text-xs transition flex items-center justify-center space-x-2 pt-3"
-            >
-              <span>
-                {loading
-                  ? 'Processing...'
-                  : authMode === 'forgot'
-                  ? 'Send Reset Link'
-                  : authMode === 'signin'
-                  ? 'Sign In'
-                  : 'Create Account'}
-              </span>
-              <Zap className="w-4 h-4" />
-            </button>
+            {/* Submit button */}
+            {authMode === 'signup' ? (
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3.5 rounded-xl bg-[#6366F1] hover:bg-[#4F51D8] active:bg-[#4347C4] text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 disabled:opacity-60"
+              >
+                <span>{loading ? 'Creating account...' : 'Create Free Account'}</span>
+                {!loading && <ArrowRight className="w-4 h-4" />}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3.5 rounded-xl btn-iris-glow font-bold text-xs transition flex items-center justify-center space-x-2 pt-3"
+              >
+                <span>
+                  {loading
+                    ? 'Processing...'
+                    : authMode === 'forgot'
+                    ? 'Send Reset Link'
+                    : 'Sign In'}
+                </span>
+                <Zap className="w-4 h-4" />
+              </button>
+            )}
 
             {authMode === 'forgot' && (
               <button

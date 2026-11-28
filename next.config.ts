@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  experimental: {
+    proxyClientMaxBodySize: '500mb',
+  },
 };
 
 export default nextConfig;
