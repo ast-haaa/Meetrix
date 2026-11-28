@@ -2,6 +2,7 @@ import { getWorkspaceSession } from '@/lib/workspaceSession';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { searchMeetingKnowledgeStore, VectorDocument } from '@/lib/ai/vectorStore';
+import { recordTiming, serverTiming, type PipelineTimings } from '@/lib/ai/pipelineTiming';
 import { z } from 'zod';
 
 const ChatQuerySchema = z.object({
@@ -9,6 +10,8 @@ const ChatQuerySchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const totalStart = performance.now();
+  const timings: PipelineTimings = {};
   const workspace = await getWorkspaceSession();
   if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const { organizationId } = workspace;
@@ -71,7 +74,9 @@ export async function POST(req: NextRequest) {
     if (!knowledgeDocs.length) return NextResponse.json({ answer: 'No meeting records found in this workspace.', citations: [] });
 
     // 2. Perform Semantic Vector Search
+    const searchStart = performance.now();
     const searchResults = await searchMeetingKnowledgeStore(query, knowledgeDocs, 4);
+    recordTiming(timings, 'embedding_and_retrieval', searchStart);
     const retrievedDocs = searchResults.map((r) => r.doc);
 
     // Build Citation List
@@ -98,8 +103,10 @@ Do NOT use markdown bold asterisks. Use clean plain text.`;
     const userPrompt = `RETRIEVED CONTEXT:\n${contextPrompt}\n\nUSER QUESTION: ${query}`;
 
     let answer = '';
+    const answerStart = performance.now();
     try {
       const llmRes = await fetch('https://api.openai.com/v1/chat/completions', {
+        signal: AbortSignal.timeout(60_000),
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -133,11 +140,13 @@ Do NOT use markdown bold asterisks. Use clean plain text.`;
         : `Scanned meeting knowledge base for "${query}". Check the citations below for related discussion topics.`;
     }
 
+    recordTiming(timings, 'answer', answerStart);
+    recordTiming(timings, 'total', totalStart);
     return NextResponse.json({
       answer,
       citations,
       isMock: false,
-    });
+    }, { headers: { 'Server-Timing': serverTiming(timings) } });
   } catch (error) {
     console.error('[API POST /api/chat] RAG Chat Error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -1,6 +1,7 @@
 import { validateAudioFormat, chunkAudioBuffer, withRetry } from './audioUtils';
 import { mergeTranscriptionWithDiarization, WhisperSegment, DiarizationSegment, MergedUtterance } from './diarization';
 import { prisma } from '@/lib/db/prisma';
+import { recordTiming, type PipelineTimings } from './pipelineTiming';
 
 export interface TranscriptionPipelineResult {
   text: string;
@@ -11,7 +12,8 @@ export interface TranscriptionPipelineResult {
 export async function runTranscriptionAndDiarizationPipeline(
   audioBuffer: Buffer,
   fileName: string,
-  mimeType?: string
+  mimeType?: string,
+  timings: PipelineTimings = {},
 ): Promise<TranscriptionPipelineResult> {
   // 1. Audio Format & MIME Type Validation
   const formatValidation = validateAudioFormat(fileName, mimeType);
@@ -24,6 +26,7 @@ export async function runTranscriptionAndDiarizationPipeline(
 
   // 2. Audio Chanking for large files (> 25MB OpenAI Limit)
   const audioChunks = chunkAudioBuffer(audioBuffer);
+  const transcriptionStart = performance.now();
   const allWhisperSegments: WhisperSegment[] = [];
   let totalDurationSeconds = 0;
   let timeOffsetSeconds = 0;
@@ -68,6 +71,8 @@ export async function runTranscriptionAndDiarizationPipeline(
     timeOffsetSeconds += chunkDuration;
   }
 
+  recordTiming(timings, 'transcription', transcriptionStart);
+  const diarizationStart = performance.now();
   // 3. PyAnnote / Deepgram Speaker Diarization Interfacing
   const diarizationSegments: DiarizationSegment[] = [];
   try {
@@ -102,11 +107,14 @@ export async function runTranscriptionAndDiarizationPipeline(
     throw new Error('Speaker diarization failed.');
   }
   if (!diarizationSegments.length && allWhisperSegments.length) throw new Error('Speaker diarization returned no timestamps.');
+  recordTiming(timings, 'diarization', diarizationStart);
 
   // 4. Merge Transcription + Diarization into clean speaker-labeled transcript
+  const alignmentStart = performance.now();
   const mergedUtterances = mergeTranscriptionWithDiarization(allWhisperSegments, diarizationSegments);
   const fullText = mergedUtterances.map((u) => `${u.speakerLabel}: "${u.text}"`).join('\n');
 
+  recordTiming(timings, 'alignment', alignmentStart);
   return {
     text: fullText,
     durationSeconds: Math.round(totalDurationSeconds),
@@ -121,12 +129,14 @@ export async function processAndPersistMeetingAudio(
   meetingId: string,
   audioBuffer: Buffer,
   fileName: string,
-  mimeType?: string
+  mimeType?: string,
+  timings: PipelineTimings = {},
 ) {
   // 1. Run pipeline
-  const result = await runTranscriptionAndDiarizationPipeline(audioBuffer, fileName, mimeType);
+  const result = await runTranscriptionAndDiarizationPipeline(audioBuffer, fileName, mimeType, timings);
 
   // 2. Persist to Prisma database
+  const persistenceStart = performance.now();
   const speakerMap: { [label: string]: string } = {};
 
   for (const utt of result.utterances) {
@@ -171,5 +181,6 @@ export async function processAndPersistMeetingAudio(
     },
   });
 
+  recordTiming(timings, 'transcript_persistence', persistenceStart);
   return result;
 }

@@ -3,16 +3,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { processAndPersistMeetingAudio } from '@/lib/ai/whisperService';
 import { validateAudioUpload } from '@/lib/ai/audioUtils';
 import { runComprehensiveExtraction } from '@/lib/ai/extractor';
-import { traceDecisionFollowThrough } from '@/lib/ai/decisionTracer';
 import { prisma } from '@/lib/db/prisma';
-import { MOCK_DECISIONS, MOCK_ACTION_ITEMS } from '@/lib/mockData';
+import { recordTiming, serverTiming, type PipelineTimings } from '@/lib/ai/pipelineTiming';
 
 export async function POST(req: NextRequest) {
+  const totalStart = performance.now();
+  const timings: PipelineTimings = {};
   const workspace = await getWorkspaceSession();
   if (!workspace) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const { organizationId } = workspace;
   try {
+    const parseStart = performance.now();
     const formData = await req.formData();
+    recordTiming(timings, 'multipart_parse', parseStart);
     const file = formData.get('file');
     const title = (formData.get('title') as string) || 'Audio Meeting Recording';
     const description = (formData.get('description') as string) || 'Ingested meeting audio';
@@ -24,16 +27,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const validationStart = performance.now();
     const validation = validateAudioUpload(file);
-    if (!validation.isValid) return NextResponse.json({ error: validation.error }, { status: 400 });
+    recordTiming(timings, 'validation', validationStart);
+    if (!validation.isValid) {
+      recordTiming(timings, 'total', totalStart);
+      return NextResponse.json({ error: validation.error }, {
+        status: 400, headers: { 'Server-Timing': serverTiming(timings) },
+      });
+    }
 
     if (!process.env.OPENAI_API_KEY || !process.env.DEEPGRAM_API_KEY) {
       return NextResponse.json({ error: 'OpenAI and Deepgram credentials are required for meeting analysis' }, { status: 503 });
     }
+    const readStart = performance.now();
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
+    recordTiming(timings, 'file_read', readStart);
 
     // 1. Create initial Meeting DB record
+    const meetingStart = performance.now();
     const meeting = await prisma.meeting.create({
       data: {
         title: title || file.name,
@@ -42,12 +55,14 @@ export async function POST(req: NextRequest) {
         status: 'PROCESSING',
       },
     });
+    recordTiming(timings, 'meeting_create', meetingStart);
 
     try {
       // 2. Run Transcription & Diarization Pipeline with format validation, chunking, and retries
-      const pipelineResult = await processAndPersistMeetingAudio(meeting.id, buffer, file.name, file.type);
+      const pipelineResult = await processAndPersistMeetingAudio(meeting.id, buffer, file.name, file.type, timings);
 
       // Fetch Past Context (Past Active Decisions & Past Open Action Items) for Cross-Meeting Audit
+      const contextStart = performance.now();
       const pastActiveDecisions = await prisma.decision.findMany({
         where: {
           originMeeting: { organizationId }, originMeetingId: { not: meeting.id },
@@ -63,16 +78,16 @@ export async function POST(req: NextRequest) {
       });
 
       const pastContextInput = {
-        pastDecisions: pastActiveDecisions.length > 0
-          ? pastActiveDecisions.map((d) => ({ id: d.id, title: d.title, context: d.context, status: d.status }))
-          : MOCK_DECISIONS.map((d) => ({ id: d.id, title: d.title, context: d.context, status: d.status })),
-        pastActionItems: pastOpenActionItems.length > 0
-          ? pastOpenActionItems.map((a) => ({ id: a.id, title: a.title, assigneeName: a.assigneeId || undefined, status: a.status }))
-          : MOCK_ACTION_ITEMS.map((a) => ({ id: a.id, title: a.title, assigneeName: a.assigneeName, status: a.status })),
+        pastDecisions: pastActiveDecisions.map((d) => ({ id: d.id, title: d.title, context: d.context, status: d.status })),
+        pastActionItems: pastOpenActionItems.map((a) => ({ id: a.id, title: a.title, status: a.status })),
       };
+      recordTiming(timings, 'context_lookup', contextStart);
 
       // 3. Run LLM Structured Extraction with Owner Inference & Cross-Meeting Audit
+      const extractionStart = performance.now();
       const extraction = await runComprehensiveExtraction(pipelineResult.utterances, pastContextInput);
+      recordTiming(timings, 'extraction', extractionStart);
+      const persistenceStart = performance.now();
 
       // Store Extracted Decisions in Database
       for (const dec of extraction.decisions) {
@@ -164,6 +179,8 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      recordTiming(timings, 'analysis_persistence', persistenceStart);
+      recordTiming(timings, 'total', totalStart);
       return NextResponse.json(
         {
           success: true,
@@ -171,7 +188,7 @@ export async function POST(req: NextRequest) {
           extraction,
           message: 'Audio transcribed, decisions & action items extracted with owner inference and cross-meeting audit.',
         },
-        { status: 201 }
+        { status: 201, headers: { 'Server-Timing': serverTiming(timings) } }
       );
     } catch (pipelineError: any) {
       await prisma.meeting.update({
