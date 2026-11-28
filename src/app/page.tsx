@@ -1,11 +1,13 @@
 'use client';
 
+import { FeatureGraphic } from '@/components/demo/FeatureGraphic';
+import { HeroAtmosphere, HomepageMotion, NumberTicker, delay } from '@/components/ui/Motion';
+import { TechMarquee } from '@/components/demo/TechMarquee';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
-  Sparkles,
   Zap,
   Mic,
   ShieldCheck,
@@ -45,51 +47,32 @@ const WORKFLOW_FEATURES = [
     icon: Mic,
     title: 'Speaker Recognition',
     desc: 'Tells speakers apart automatically and marks who said what with exact timestamps.',
-    tag: 'Voice AI',
   },
   {
     icon: Zap,
     title: 'Automatic Action Items',
     desc: 'Picks out decisions and promises from your conversation and creates clear tasks.',
-    tag: 'Instant Tasks',
   },
   {
     icon: Award,
     title: 'Follow-Through Scores',
     desc: 'Shows how often team members finish what they promised on time.',
-    tag: 'Scorecards',
   },
   {
     icon: GitCommit,
     title: 'Meeting-to-Meeting History',
     desc: 'Connects tasks across meetings so nothing slips through the cracks over time.',
-    tag: 'Timeline',
   },
   {
     icon: Database,
     title: 'Smart Meeting Search',
     desc: 'Ask questions in plain English to quickly find what was decided and who owns it.',
-    tag: 'Quick Search',
   },
   {
     icon: ShieldCheck,
     title: 'Slack & Jira Sync',
     desc: 'Sends action items straight to your team channels and project boards.',
-    tag: 'Easy Integrations',
   },
-];
-
-const BRAND_LOGOS = [
-  { name: 'Linear', icon: '📐' },
-  { name: 'Supabase', icon: '⚡' },
-  { name: 'Notion', icon: '📑' },
-  { name: 'Zoom', icon: '🎥' },
-  { name: 'Slack', icon: '💬' },
-  { name: 'PostgreSQL', icon: '🐘' },
-  { name: 'Whisper AI', icon: '🎙️' },
-  { name: 'Jira', icon: '📌' },
-  { name: 'OpenAI', icon: '🧠' },
-  { name: 'Next.js', icon: '▲' },
 ];
 
 const TEAM_LEADERBOARD = [
@@ -170,6 +153,8 @@ export default function HomePage() {
 
         {/* Soft Fade Overlay */}
         <div className="absolute inset-0 bg-gradient-to-b from-[#EEF2FF]/40 via-[#EEF2FF]/80 to-[#EEF2FF]" />
+        <HeroAtmosphere />
+        <HomepageMotion />
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[950px] h-[550px] bg-gradient-to-r from-[#818CF8]/25 via-[#6366F1]/20 to-[#2DD4BF]/15 rounded-full blur-[150px] animate-pulse-glow" />
       </div>
 
@@ -192,7 +177,7 @@ export default function HomePage() {
           <div className="flex items-center space-x-3.5">
             <a
               href="/login?mode=signup"
-              className="inline-flex px-4 sm:px-5 py-2.5 rounded-full btn-indigo-glow text-xs font-bold transition"
+              className="inline-flex px-4 sm:px-5 py-2.5 rounded-full motion-magnetic btn-indigo-glow text-xs font-bold transition"
             >
               Get Started
             </a>
@@ -212,34 +197,28 @@ export default function HomePage() {
       ───────────────────────────────────────────────────────────── */}
       <section className="relative pt-16 lg:pt-24 pb-16 px-6 max-w-6xl mx-auto w-full text-center space-y-9 z-20">
         
-        {/* Tech Pill Badge */}
-        <div className="inline-flex items-center space-x-2.5 px-4 py-1.5 rounded-full bg-white/90 backdrop-blur-xl border border-white text-xs font-mono font-bold text-[#3730A3] shadow-md animate-float-slow">
-          <Sparkles className="w-3.5 h-3.5 text-[#4F46E5] animate-pulse" />
-         
-        </div>
-
         {/* Hero Title */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-sans font-extrabold text-[#1E1B4B] tracking-tight leading-[1.12] max-w-4xl mx-auto drop-shadow-sm">
-          AI Engine That Turns{' '}
-          <span className="font-serif italic font-normal text-gradient-indigo block sm:inline">
+        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-sans font-extrabold text-[#1E1B4B] tracking-tight leading-[1.12] max-w-4xl mx-auto drop-shadow-sm motion-hero-heading">
+          <span className="motion-heading-part">AI Engine That Turns</span>{' '}
+          <span className="font-serif italic font-normal text-gradient-indigo block sm:inline motion-heading-part">
             Spoken Meetings
           </span>{' '}
-          Into Tracked Decisions & Action Items.
+          <span className="motion-heading-part">Into Tracked Decisions & Action Items.</span>
         </h1>
 
         {/* Subtitle */}
-        <p className="text-base sm:text-lg font-sans text-[#475569] max-w-2xl mx-auto leading-relaxed font-medium">
+        <p className="text-base sm:text-lg font-sans text-[#475569] max-w-2xl mx-auto leading-relaxed font-medium motion-hero-support">
           Meetrix AI ingests spoken audio, diarizes speaker speech, extracts explicit commitments using structured Zod JSON schemas, and calculates owner reliability indexes.
         </p>
 
         {/* Floating Waitlist Glass Pill Bar */}
-        <div className="pt-2 max-w-2xl mx-auto">
+        <div className="pt-2 max-w-2xl mx-auto motion-hero-actions">
           {!waitlistJoined ? (
             <form 
               onSubmit={handleWaitlistSubmit}
               className="p-2 rounded-full glass-input-frost flex items-center justify-between border-white shadow-[0_20px_50px_rgba(79,70,229,0.15)] group hover:border-[#4F46E5]/40 transition duration-300"
             >
-              <div className="flex-1 flex items-center pl-4 pr-2 space-x-3">
+              <div className="min-w-0 flex-1 flex items-center pl-4 pr-2 space-x-3">
                 <Mail className="w-4 h-4 text-[#4F46E5]" />
                 <input
                   type="email"
@@ -252,7 +231,7 @@ export default function HomePage() {
               </div>
               <button
                 type="submit"
-                className="px-8 py-3.5 rounded-full btn-indigo-glow text-xs font-bold tracking-wide transition flex items-center space-x-2 shrink-0"
+                className="px-3 sm:px-8 py-3.5 rounded-full motion-magnetic btn-indigo-glow text-xs font-bold tracking-wide transition flex items-center space-x-2 shrink-0"
               >
                 <span>Join Waitlist</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -267,10 +246,10 @@ export default function HomePage() {
         </div>
 
         {/* Dual Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2 motion-hero-actions">
           <Link
             href="/meetings/upload"
-            className="w-full sm:w-auto px-8 py-4 rounded-2xl btn-indigo-glow text-sm font-bold flex items-center justify-center space-x-2.5 transition"
+            className="w-full sm:w-auto px-8 py-4 rounded-2xl motion-magnetic btn-indigo-glow text-sm font-bold flex items-center justify-center space-x-2.5 transition"
           >
             <Mic className="w-4 h-4" />
             <span>Ingest Audio Sync</span>
@@ -286,6 +265,7 @@ export default function HomePage() {
         </div>
 
         {/* Hero Performance Stats Bar */}
+        <p className="text-[11px] font-mono text-[#475569]">Sample performance metrics</p>
         <div className="pt-8 max-w-6xl mx-auto w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-left">
           
           {/* Stat 1: Follow-Through Rate */}
@@ -299,7 +279,7 @@ export default function HomePage() {
               </span>
             </div>
             <div className="pt-3 space-y-1">
-              <div className="text-3xl font-extrabold font-mono text-[#1E1B4B] tracking-tight">84.2%</div>
+              <div className="text-3xl font-extrabold font-mono text-[#1E1B4B] tracking-tight"><NumberTicker value={84.2} digits={1} suffix="%" /></div>
               <div className="text-xs font-sans font-bold text-[#3730A3]">Follow-Through Rate</div>
               <p className="text-[11px] font-sans text-[#64748B] leading-tight">Autonomous multi-sync resolution</p>
             </div>
@@ -316,7 +296,7 @@ export default function HomePage() {
               </span>
             </div>
             <div className="pt-3 space-y-1">
-              <div className="text-3xl font-extrabold font-mono text-emerald-700 tracking-tight">240ms</div>
+              <div className="text-3xl font-extrabold font-mono text-emerald-700 tracking-tight"><NumberTicker value={240} suffix="ms" /></div>
               <div className="text-xs font-sans font-bold text-[#1E1B4B]">Decision Parse Latency</div>
               <p className="text-[11px] font-sans text-[#64748B] leading-tight">Instant audio-to-Zod extraction</p>
             </div>
@@ -333,7 +313,7 @@ export default function HomePage() {
               </span>
             </div>
             <div className="pt-3 space-y-1">
-              <div className="text-3xl font-extrabold font-mono text-[#1E1B4B] tracking-tight">100%</div>
+              <div className="text-3xl font-extrabold font-mono text-[#1E1B4B] tracking-tight"><NumberTicker value={100} suffix="%" /></div>
               <div className="text-xs font-sans font-bold text-[#3730A3]">Zod Schema Validated</div>
               <p className="text-[11px] font-sans text-[#64748B] leading-tight">Deterministic structured contracts</p>
             </div>
@@ -350,7 +330,7 @@ export default function HomePage() {
               </span>
             </div>
             <div className="pt-3 space-y-1">
-              <div className="text-3xl font-extrabold font-mono text-[#4F46E5] tracking-tight">18</div>
+              <div className="text-3xl font-extrabold font-mono text-[#4F46E5] tracking-tight"><NumberTicker value={18} /></div>
               <div className="text-xs font-sans font-bold text-[#1E1B4B]">Active Tracked Owners</div>
               <p className="text-[11px] font-sans text-[#64748B] leading-tight">Diarized speaker attribution</p>
             </div>
@@ -368,7 +348,7 @@ export default function HomePage() {
       {/* ─────────────────────────────────────────────────────────────
           4. LIVE AUDIO DIARIZATION STUDIO (Interactive Component A)
       ───────────────────────────────────────────────────────────── */}
-      <section className="py-16 px-6 max-w-6xl mx-auto w-full z-20 space-y-8">
+      <section data-motion-section className="py-16 px-6 max-w-6xl mx-auto w-full z-20 space-y-8">
         <div className="text-center space-y-4">
           <div className="inline-block mb-1 sm:mb-2">
             <span className="px-4 py-1.5 rounded-full bg-indigo-100 text-xs font-mono font-bold text-[#4338CA] uppercase tracking-wider border border-indigo-200 shadow-2xs">
@@ -379,7 +359,7 @@ export default function HomePage() {
             Real-Time Multi-Speaker Audio Diarization
           </h2>
           <p className="text-sm font-sans text-[#475569] max-w-xl mx-auto font-medium">
-            Live Whisper v3 audio ingestion, precise speaker turn isolation, and instant decision extraction.
+            Illustrative speaker turns and decision extraction from a sample meeting.
           </p>
         </div>
 
@@ -389,32 +369,20 @@ export default function HomePage() {
       {/* ─────────────────────────────────────────────────────────────
           5. ENTERPRISE TECH MARQUEE
       ───────────────────────────────────────────────────────────── */}
-      <section className="py-12 border-y border-indigo-100 bg-white/70 backdrop-blur-xl overflow-hidden z-20">
+      <section data-motion-section className="py-12 border-y border-indigo-100 bg-white/70 backdrop-blur-xl overflow-hidden z-20">
         <div className="max-w-7xl mx-auto px-6 text-center space-y-6">
           <p className="text-xs font-mono font-bold text-[#475569] uppercase tracking-widest">
             BUILT WITH ENTERPRISE & OPEN-SOURCE TECH STACK
           </p>
 
-          <div className="relative w-full overflow-hidden">
-            <div className="animate-marquee items-center justify-around space-x-12">
-              {BRAND_LOGOS.concat(BRAND_LOGOS).map((logo, idx) => (
-                <div 
-                  key={idx}
-                  className="flex items-center space-x-2 text-lg font-sans font-bold text-[#334155] hover:text-[#1E1B4B] transition duration-200 shrink-0 cursor-default"
-                >
-                  <span className="text-xl">{logo.icon}</span>
-                  <span className="tracking-tight">{logo.name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <TechMarquee />
         </div>
       </section>
 
       {/* ─────────────────────────────────────────────────────────────
           6. CROSS-MEETING STITCH TIMELINE (Interactive Component B)
       ───────────────────────────────────────────────────────────── */}
-      <section className="py-16 px-6 max-w-6xl mx-auto w-full z-20 space-y-8">
+      <section data-motion-section className="py-16 px-6 max-w-6xl mx-auto w-full z-20 space-y-8">
         <div className="text-center space-y-4">
           <div className="inline-block mb-1 sm:mb-2">
             <span className="px-4 py-1.5 rounded-full bg-indigo-100 text-xs font-mono font-bold text-[#4338CA] uppercase tracking-wider border border-indigo-200 shadow-2xs">
@@ -435,7 +403,7 @@ export default function HomePage() {
       {/* ─────────────────────────────────────────────────────────────
           7. SIGNATURE INTERACTIVE DEMO SECTION
       ───────────────────────────────────────────────────────────── */}
-      <section id="demo" className="py-16 px-6 max-w-6xl mx-auto w-full z-20 space-y-10">
+      <section data-motion-section id="demo" className="py-16 px-6 max-w-6xl mx-auto w-full z-20 space-y-10">
         <div className="text-center space-y-4">
           <div className="inline-block mb-1 sm:mb-2">
             <span className="px-4 py-1.5 rounded-full bg-indigo-100 text-xs font-mono font-bold text-[#4338CA] uppercase tracking-wider border border-indigo-200 shadow-2xs">
@@ -456,7 +424,7 @@ export default function HomePage() {
       {/* ─────────────────────────────────────────────────────────────
           8. CAPABILITIES & FEATURES GRID
       ───────────────────────────────────────────────────────────── */}
-      <section id="capabilities" className="py-20 px-6 max-w-6xl mx-auto w-full z-20 space-y-12">
+      <section data-motion-section id="capabilities" className="py-20 px-6 max-w-6xl mx-auto w-full z-20 space-y-12">
         <div className="text-center space-y-4">
           <div className="inline-block mb-1 sm:mb-2">
             <span className="px-4 py-1.5 rounded-full bg-indigo-100 text-xs font-mono font-bold text-[#4338CA] uppercase tracking-wider border border-indigo-200 shadow-2xs">
@@ -474,18 +442,17 @@ export default function HomePage() {
             return (
               <div
                 key={idx}
-                className="glass-card-frost rounded-3xl p-7 space-y-4 relative group overflow-hidden border-white"
+                style={delay(idx * 65)}
+                className="glass-card-frost rounded-3xl p-7 space-y-4 relative group overflow-hidden border-white motion-feature"
               >
                 {/* Icon Badge */}
                 <div className="flex items-center justify-between">
                   <div className="w-12 h-12 rounded-2xl bg-[#4F46E5] flex items-center justify-center text-white group-hover:scale-110 transition duration-300 shadow-md">
                     <Icon className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-[10px] font-mono font-bold text-[#4338CA] border border-indigo-200">
-                    {feat.tag}
-                  </span>
                 </div>
 
+                <FeatureGraphic index={idx} />
                 <h3 className="text-lg font-sans font-bold text-[#1E1B4B] group-hover:text-[#4F46E5] transition">
                   {feat.title}
                 </h3>
@@ -501,7 +468,7 @@ export default function HomePage() {
       {/* ─────────────────────────────────────────────────────────────
           9. TEAM RELIABILITY & DECISION AUDIT SHOWCASE
       ───────────────────────────────────────────────────────────── */}
-      <section id="accountability" className="py-20 px-6 max-w-6xl mx-auto w-full z-20 space-y-12">
+      <section data-motion-section id="accountability" className="py-20 px-6 max-w-6xl mx-auto w-full z-20 space-y-12">
         <div className="text-center space-y-4">
           <div className="inline-block mb-1 sm:mb-2">
             <span className="px-4 py-1.5 rounded-full bg-indigo-100 text-xs font-mono font-bold text-[#4338CA] uppercase tracking-wider border border-indigo-200 shadow-2xs">
@@ -512,7 +479,7 @@ export default function HomePage() {
             Real-Time Follow-Through Index & Decision Audit
           </h2>
           <p className="text-sm font-sans text-[#475569] max-w-xl mx-auto font-medium">
-            Meetrix AI automatically scores team member completion ratios, tracks decision velocity, and flags stale unacted commitments.
+            Meetrix AI automatically scores team member completion ratios, tracks decision velocity, and flags stale unacted commitments. The examples below use sample data.
           </p>
         </div>
 
@@ -529,7 +496,7 @@ export default function HomePage() {
 
               <div className="space-y-3">
                 {TEAM_LEADERBOARD.map((member, idx) => (
-                  <div key={idx} className="p-3 rounded-2xl bg-white border border-indigo-100 flex items-center justify-between shadow-sm">
+                  <div key={member.name} style={delay(idx * 85)} className="motion-list-row p-3 rounded-2xl bg-white border border-indigo-100 flex items-center justify-between shadow-sm">
                     <div className="flex items-center space-x-3">
                       <div className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${member.color} text-white font-bold text-xs flex items-center justify-center font-mono shadow-sm`}>
                         {member.avatar}
@@ -540,7 +507,7 @@ export default function HomePage() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs font-mono font-bold text-emerald-700">{member.score}</p>
+                      <p className="text-xs font-mono font-bold text-emerald-700"><NumberTicker value={parseFloat(member.score)} digits={1} suffix="%" /></p>
                       <p className="text-[10px] text-[#64748B] font-mono">{member.closed} Closed</p>
                     </div>
                   </div>
@@ -565,26 +532,27 @@ export default function HomePage() {
               </div>
 
               <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 text-center space-y-1">
-                <span className="text-4xl font-extrabold text-[#1E1B4B] font-mono">2.4 Days</span>
+                <span className="text-4xl font-extrabold text-[#1E1B4B] font-mono"><NumberTicker value={2.4} digits={1} suffix=" Days" /></span>
                 <p className="text-xs font-sans text-[#4338CA] font-bold">Average Decision Resolution Time</p>
+                <svg className="motion-trend" viewBox="0 0 150 28" role="img" aria-label="Illustrative downward trend"><title>Illustrative resolution time trend</title><path className="motion-draw" d="M2 5l22 5 17-3 22 11 20-7 24 10 21-3 20 7" stroke="#6366f1" strokeWidth="2" fill="none" pathLength="100" strokeDasharray="100" /></svg>
                 <p className="text-[11px] text-emerald-700 font-mono pt-1">↑ 35% Faster than Benchmark</p>
               </div>
 
               <div className="space-y-2 text-xs font-sans text-[#475569]">
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-100">
                   <span>Cross-Meeting Stitch Threads:</span>
-                  <span className="font-mono font-bold text-[#1E1B4B]">12 Connected</span>
+                  <span className="font-mono font-bold text-[#1E1B4B]"><NumberTicker value={12} suffix=" Connected" /></span>
                 </div>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-100">
                   <span>Auto-Escalated Stale Alerts:</span>
-                  <span className="font-mono font-bold text-amber-700">2 Pending</span>
+                  <span className="font-mono font-bold text-amber-700"><NumberTicker value={2} suffix=" Pending" /></span>
                 </div>
               </div>
             </div>
 
             <Link
               href="/decisions"
-              className="w-full py-3.5 rounded-xl btn-indigo-glow text-xs font-bold text-center block transition shadow-md"
+              className="w-full py-3.5 rounded-xl motion-magnetic btn-indigo-glow text-xs font-bold text-center block transition shadow-md"
             >
               Explore Decision Audit Trail
             </Link>
@@ -599,7 +567,7 @@ export default function HomePage() {
               </div>
 
               <div className="space-y-3">
-                <div className="p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1.5 shadow-sm">
+                <div className="motion-list-row motion-dispatch p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1.5 shadow-sm">
                   <div className="flex items-center justify-between text-xs font-mono text-[#3730A3] font-bold">
                     <span>Slack Alert Dispatch</span>
                     <span className="text-[10px] text-emerald-600">Active</span>
@@ -609,7 +577,7 @@ export default function HomePage() {
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1.5 shadow-sm">
+                <div className="motion-list-row motion-dispatch p-3.5 rounded-2xl bg-white border border-indigo-100 space-y-1.5 shadow-sm">
                   <div className="flex items-center justify-between text-xs font-mono text-[#3730A3] font-bold">
                     <span>Jira Issue Sync</span>
                     <span className="text-[10px] text-emerald-600">Active</span>
@@ -635,7 +603,7 @@ export default function HomePage() {
       {/* ─────────────────────────────────────────────────────────────
           10. EMBEDDED AUTH SECTION
       ───────────────────────────────────────────────────────────── */}
-      <section id="auth-section" className="py-20 px-6 max-w-md mx-auto w-full z-20">
+      <section data-motion-section id="auth-section" className="py-20 px-6 max-w-md mx-auto w-full z-20">
         <div className="glass-card-elevated-frost rounded-3xl p-8 shadow-2xl space-y-6 relative border-white">
           <div className="space-y-3 text-center">
             <div className="inline-block mb-1">
@@ -657,22 +625,24 @@ export default function HomePage() {
 
           {/* Mode Switcher Pill Bar */}
           {authMode !== 'forgot' && (
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-indigo-50 border border-indigo-100">
+            <div className="motion-auth-tabs grid grid-cols-2 gap-1 p-1 rounded-2xl bg-indigo-50 border border-indigo-100" data-mode={authMode}>
               <button
+                aria-pressed={authMode === 'signin'}
                 onClick={() => setAuthMode('signin')}
                 className={`py-2.5 rounded-xl text-xs font-sans font-bold transition ${
                   authMode === 'signin'
-                    ? 'bg-white text-[#3730A3] shadow-sm'
+                    ? 'text-[#3730A3]'
                     : 'text-[#64748B] hover:text-[#1E1B4B]'
                 }`}
               >
                 Sign In
               </button>
               <button
+                aria-pressed={authMode === 'signup'}
                 onClick={() => setAuthMode('signup')}
                 className={`py-2.5 rounded-xl text-xs font-sans font-bold transition ${
                   authMode === 'signup'
-                    ? 'bg-white text-[#3730A3] shadow-sm'
+                    ? 'text-[#3730A3]'
                     : 'text-[#64748B] hover:text-[#1E1B4B]'
                 }`}
               >
@@ -758,7 +728,7 @@ export default function HomePage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 rounded-xl btn-indigo-glow font-bold text-xs transition flex items-center justify-center space-x-2"
+              className="w-full py-3.5 rounded-xl motion-magnetic btn-indigo-glow font-bold text-xs transition flex items-center justify-center space-x-2"
             >
               <span>
                 {loading

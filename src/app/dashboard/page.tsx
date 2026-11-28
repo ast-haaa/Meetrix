@@ -1,5 +1,7 @@
 'use client';
 
+import { NumberTicker } from '@/components/ui/Motion';
+
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Calendar, CheckCircle2, ClipboardList, Clock3, GitCommit, Mic, Plus, RefreshCw, Upload, Video } from 'lucide-react';
@@ -132,7 +134,7 @@ export default function DashboardPage() {
         ].map(({ label, value, icon: Icon, href }) => (
           <Link href={href} className={s.metric + ' ' + view.metric} key={label}>
             <span className={view.metricIcon}><Icon size={18} /></span>
-            <span>{label}<strong>{data ? value : '?'}</strong></span>
+            <span>{label}<strong>{data ? <NumberTicker value={value} /> : '?'}</strong></span>
           </Link>
         ))}
       </div>

@@ -38,7 +38,7 @@ export function LanguageSwitcher() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-36 rounded-2xl bg-white/98 backdrop-blur-xl border border-indigo-100 shadow-[0_15px_40px_rgba(79,70,229,0.15)] p-1.5 z-50 space-y-0.5 animate-in fade-in">
+        <div className="motion-dropdown absolute right-0 mt-2 w-36 rounded-2xl bg-white/98 backdrop-blur-xl border border-indigo-100 shadow-[0_15px_40px_rgba(79,70,229,0.15)] p-1.5 z-50 space-y-0.5 animate-in fade-in">
           {LANGUAGES.map((lang) => (
             <button
               key={lang.code}

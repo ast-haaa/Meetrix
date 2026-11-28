@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
-import { Search, Sparkles, Database, CheckCircle2, CornerDownLeft, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatedBeam, TextGenerateEffect } from '@/components/ui/Motion';
+import { Search, Sparkles, Database, CheckCircle2, CornerDownLeft } from 'lucide-react';
 
 const SAMPLE_QUERIES = [
   'What database migration did Alex commit to?',
   'Who is assigned to Slack webhook triggers?',
-  'What decisions were made in Q3 Architecture Sync?',
+  'What decisions were made in Q3 Strategy Sync?',
 ];
 
 export function InteractiveRagQueryWidget() {
@@ -25,12 +26,23 @@ export function InteractiveRagQueryWidget() {
     speaker: 'Alex Rivera',
   });
 
-  const handleSearch = (textToSearch: string) => {
-    setQuery(textToSearch);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const handleSearch = (textToSearch: string, typeQuery = false) => {
+    clearTimeout(timer.current);
+    setQuery(typeQuery && !matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : textToSearch);
     setIsSearching(true);
     setStep(1);
 
-    setTimeout(() => {
+    let length = 0;
+    function typeNext() {
+      length += 2;
+      setQuery(textToSearch.slice(0, length));
+      timer.current = setTimeout(length < textToSearch.length ? typeNext : showResult, length < textToSearch.length ? 15 : 450);
+    }
+
+    function showResult() {
       setIsSearching(false);
       setStep(2);
 
@@ -68,7 +80,9 @@ export function InteractiveRagQueryWidget() {
           speaker: 'David Kim',
         });
       }
-    }, 450);
+    }
+    if (typeQuery && !matchMedia('(prefers-reduced-motion: reduce)').matches) typeNext();
+    else timer.current = setTimeout(showResult, 450);
   };
 
   return (
@@ -87,7 +101,7 @@ export function InteractiveRagQueryWidget() {
         <div className="flex items-center space-x-2">
           <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 font-bold flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-            pgvector Ready • 1,420 Chunks
+            Sample search data
           </span>
         </div>
       </div>
@@ -112,7 +126,8 @@ export function InteractiveRagQueryWidget() {
       </div>
 
       {/* Main 50/50 Symmetrical Two-Stage Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+      <div className="motion-pipeline grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+        <AnimatedBeam active={isSearching} />
         {/* Left Stage: Natural Language Query */}
         <div className="space-y-3 flex flex-col justify-between h-full">
           <div className="flex items-center justify-between">
@@ -136,12 +151,15 @@ export function InteractiveRagQueryWidget() {
                 <input
                   type="text"
                   placeholder="Ask anything about past meeting decisions..."
+                  aria-label="Search sample meeting decisions"
+                  readOnly={isSearching}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="w-full bg-slate-50/70 border border-indigo-200 rounded-xl pl-10 pr-20 py-2.5 text-xs text-[#1E1B4B] placeholder-[#64748B] focus:outline-none focus:border-[#4F46E5] font-sans font-medium"
                 />
                 <button
                   type="submit"
+                  disabled={isSearching}
                   className="absolute right-1.5 px-3 py-1.5 rounded-lg btn-indigo-glow text-[11px] font-bold transition flex items-center space-x-1"
                 >
                   <span>Query</span>
@@ -157,10 +175,10 @@ export function InteractiveRagQueryWidget() {
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => handleSearch(q)}
+                      onClick={() => handleSearch(q, true)}
                       className="px-2.5 py-1 rounded-lg bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-100 text-[10px] font-sans font-bold text-[#3730A3] transition active:scale-95 truncate max-w-full text-left"
                     >
-                      "{q}"
+                      &ldquo;{q}&rdquo;
                     </button>
                   ))}
                 </div>
@@ -187,22 +205,23 @@ export function InteractiveRagQueryWidget() {
           </div>
 
           <div
-            className={`rounded-2xl p-5 border transition-all duration-500 flex-1 flex flex-col justify-between space-y-4 shadow-sm min-h-[240px] ${
+            className={`rounded-2xl p-5 border transition-all duration-500 flex-1 flex flex-col justify-between space-y-4 shadow-sm min-h-[240px] motion-border-beam ${
               isSearching
                 ? 'bg-indigo-50/50 border-indigo-200 animate-pulse'
                 : 'bg-white border-[#4F46E5] shadow-lg'
             }`}
           >
+            <div className="sr-only" role="status">{isSearching ? 'Searching sample decisions' : currentResult.title}</div>
             {isSearching ? (
               <div className="flex-1 flex flex-col items-center justify-center space-y-2 py-8">
                 <Sparkles className="w-6 h-6 text-[#4F46E5] animate-spin" />
                 <span className="text-xs font-mono font-bold text-[#4338CA]">
-                  Querying pgvector transcript embeddings...
+                  Searching sample transcript embeddings...
                 </span>
               </div>
             ) : (
               <>
-                <div className="space-y-3">
+                <div className="motion-state space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-indigo-50 text-[#3730A3] border border-indigo-200">
                       {currentResult.code}
@@ -217,13 +236,13 @@ export function InteractiveRagQueryWidget() {
                       {currentResult.title}
                     </h4>
                     <p className="text-xs font-sans text-[#1E1B4B] leading-relaxed pl-3.5 border-l-2 border-[#4F46E5] font-medium bg-slate-50/70 p-2.5 rounded-r-xl">
-                      "{currentResult.snippet}"
+                      <TextGenerateEffect text={`?${currentResult.snippet}?`} />
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-3 border-t border-indigo-100 text-xs font-sans text-[#64748B]">
-                  <span className="text-[10px] font-mono font-bold text-[#1E1B4B]">
+                  <span className="motion-citation text-[10px] font-mono font-bold text-[#1E1B4B]">
                     Source: {currentResult.source}
                   </span>
                   <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">

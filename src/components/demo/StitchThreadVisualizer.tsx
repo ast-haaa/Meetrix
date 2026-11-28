@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { GitCommit, CheckCircle2, Clock, Award, ShieldCheck, RefreshCw, Calendar, User } from 'lucide-react';
+import { GitCommit, CheckCircle2, Clock, Award, RefreshCw, User } from 'lucide-react';
 
 const STITCH_STEPS = [
   {
@@ -49,13 +49,13 @@ export function StitchThreadVisualizer() {
   return (
     <div className="w-full glass-card-elevated-frost rounded-3xl p-5 sm:p-7 md:p-8 border-white shadow-[0_40px_100px_rgba(79,70,229,0.15)] relative overflow-hidden text-left">
       {/* Top Traffic Lights Header Bar */}
-      <div className="flex items-center justify-between pb-4 border-b border-indigo-100 mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between pb-4 border-b border-indigo-100 mb-6">
         <div className="flex items-center space-x-2">
           <div className="w-3 h-3 rounded-full bg-rose-400" />
           <div className="w-3 h-3 rounded-full bg-amber-400" />
           <div className="w-3 h-3 rounded-full bg-emerald-400" />
           <span className="text-xs font-mono font-bold text-[#4338CA] ml-2">
-            Meetrix Cross-Meeting Stitch Engine
+            Meetrix Cross-Meeting Stitch Engine ? Sample
           </span>
         </div>
 
@@ -63,6 +63,7 @@ export function StitchThreadVisualizer() {
           {STITCH_STEPS.map((s, idx) => (
             <button
               key={s.id}
+              aria-pressed={activeStep === idx}
               onClick={() => setActiveStep(idx)}
               className={`px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold transition ${
                 activeStep === idx
@@ -74,6 +75,7 @@ export function StitchThreadVisualizer() {
             </button>
           ))}
           <button
+            aria-label="Next meeting"
             onClick={() => setActiveStep((prev) => (prev + 1) % 3)}
             className="text-xs font-mono font-bold text-[#4F46E5] hover:text-[#3730A3] flex items-center gap-1 transition ml-1"
           >
@@ -83,26 +85,16 @@ export function StitchThreadVisualizer() {
       </div>
 
       {/* Step Sequence Indicator */}
-      <div className="grid grid-cols-3 gap-2 mb-6">
-        <div
-          className={`h-1.5 rounded-full transition-all duration-500 ${
-            activeStep >= 0 ? 'bg-[#4F46E5]' : 'bg-indigo-100'
-          }`}
-        />
-        <div
-          className={`h-1.5 rounded-full transition-all duration-500 ${
-            activeStep >= 1 ? 'bg-[#4F46E5]' : 'bg-indigo-100'
-          }`}
-        />
-        <div
-          className={`h-1.5 rounded-full transition-all duration-500 ${
-            activeStep >= 2 ? 'bg-[#4F46E5]' : 'bg-indigo-100'
-          }`}
-        />
-      </div>
+      <svg className="motion-audit-track" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M10 7H290" stroke="#e0e7ff" strokeWidth="2" />
+        <path d="M10 7H290" stroke="#6366f1" strokeWidth="2" pathLength="100"
+          strokeDasharray="100" style={{ strokeDashoffset: 100 - activeStep * 50 }} />
+        {[10, 150, 290].map((x, index) => <circle key={x} cx={x} cy="7" r="4"
+          fill={index <= activeStep ? '#6366f1' : '#e0e7ff'} />)}
+      </svg>
 
       {/* Main 50/50 Symmetrical Two-Stage Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+      <div key={activeStep} className="motion-state grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
         {/* Left Stage: Sequential Meeting Audio Context */}
         <div className="space-y-3 flex flex-col justify-between h-full">
           <div className="flex items-center justify-between">

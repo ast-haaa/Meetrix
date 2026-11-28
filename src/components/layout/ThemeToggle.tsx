@@ -30,7 +30,7 @@ export function ThemeToggle() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-36 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl p-1.5 z-50 space-y-0.5">
+        <div className="motion-dropdown absolute right-0 mt-2 w-36 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-xl p-1.5 z-50 space-y-0.5">
           <button
             onClick={() => {
               setTheme('light');

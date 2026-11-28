@@ -70,7 +70,7 @@ export function ActivityChart({ title, series }: { title: string; series: Series
         <div className={s.axis} aria-hidden="true">{[max, step * 2, step, 0].map(tick => <span key={tick}>{tick}</span>)}</div>
         <div className={s.plotColumns} key={range}>
           {buckets.map(({ label, period, counts }, index) => (
-            <button key={label} className={s.plotColumn} aria-pressed={active === index}
+            <button key={label} className={s.plotColumn + ' motion-chart-trigger'} aria-pressed={active === index}
               onFocus={() => setSelected(index)} onMouseEnter={() => setSelected(index)} onClick={() => setSelected(index)}
               aria-label={period + ', ' + counts.map((count, i) => hidden.includes(series[i].label) ? '' : series[i].label + ' ' + count).filter(Boolean).join(', ')}>
               <span className={s.plotBars} aria-hidden="true">
@@ -84,11 +84,14 @@ export function ActivityChart({ title, series }: { title: string; series: Series
                 ))}
               </span>
               <span>{label}</span>
+              <span className="motion-chart-tooltip" aria-hidden="true">
+                {period} · {counts.reduce((sum, count, i) => sum + (hidden.includes(series[i].label) ? 0 : count), 0)}
+              </span>
             </button>
           ))}
         </div>
       </div>
-      <div className={s.plotSelection} aria-label="Selected period">
+      <div key={range + '-' + active} className={s.plotSelection + ' motion-chart-detail'} aria-label="Selected period">
         <strong>{buckets[active].period}</strong>
         {series.map(({ label }, index) => !hidden.includes(label) && (
           <span key={label}>{label} <b>{buckets[active].counts[index]}</b></span>

@@ -184,10 +184,11 @@ export default function IntegrationsPage() {
               type="button"
               onClick={handleTestSlack}
               disabled={isTestingSlack}
-              className="px-3.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-mono text-xs font-bold transition flex items-center gap-1.5"
+              aria-busy={isTestingSlack}
+              className="motion-dispatch px-3.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-mono text-xs font-bold transition flex items-center gap-1.5"
             >
               {isTestingSlack ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageSquare className="w-3.5 h-3.5 text-purple-600" />}
-              <span>Test Webhook</span>
+              <span>{isTestingSlack ? 'Dispatching?' : 'Test Webhook'}</span>
             </button>
           </div>
 
@@ -220,10 +221,11 @@ export default function IntegrationsPage() {
               type="button"
               onClick={handleTestJira}
               disabled={isTestingJira}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-mono text-xs font-bold transition flex items-center gap-1.5"
+              aria-busy={isTestingJira}
+              className="motion-dispatch px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-mono text-xs font-bold transition flex items-center gap-1.5"
             >
               {isTestingJira ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-amber-600" />}
-              <span>Test Jira Dispatch</span>
+              <span>{isTestingJira ? 'Dispatching?' : 'Test Jira Dispatch'}</span>
             </button>
           </div>
 

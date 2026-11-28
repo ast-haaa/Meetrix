@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bot, X, Send, Sparkles } from 'lucide-react';
+import { TextGenerateEffect } from '@/components/ui/Motion';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -69,7 +70,7 @@ export function MeetingAssistantWidget() {
           <Bot className="w-5 h-5" />
         </button>
       ) : (
-        <div className="w-96 glass-card-elevated-frost bg-white/95 border border-white rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[480px]">
+        <div className="motion-modal w-96 glass-card-elevated-frost bg-white/95 border border-white rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[480px]">
           {/* Widget Header */}
           <div className="p-4 bg-indigo-50/80 border-b border-indigo-100 flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -103,7 +104,7 @@ export function MeetingAssistantWidget() {
                       : 'bg-white border border-indigo-100 text-[#1E1B4B]'
                   }`}
                 >
-                  {m.text}
+                  {m.role === 'assistant' ? <TextGenerateEffect text={m.text} /> : m.text}
                 </div>
               </div>
             ))}

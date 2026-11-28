@@ -1,39 +1,34 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useInView, TextGenerateEffect } from '@/components/ui/Motion';
 import { Play, Pause, Volume2, CheckCircle2, User, Calendar, Activity } from 'lucide-react';
 
 export function LiveAudioDiarizationStudio() {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [activeSpeaker, setActiveSpeaker] = useState<'speaker1' | 'speaker2'>('speaker1');
+  const [ref, visible] = useInView<HTMLDivElement>();
   const [progress, setProgress] = useState<number>(45);
 
+  const activeSpeaker = progress <= 50 ? 'speaker1' : 'speaker2';
+
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || !visible) return;
     const interval = setInterval(() => {
-      setProgress((prev) => {
-        const next = (prev + 1) % 100;
-        if (next > 50) {
-          setActiveSpeaker('speaker2');
-        } else {
-          setActiveSpeaker('speaker1');
-        }
-        return next;
-      });
+      setProgress((prev) => (prev + 1) % 100);
     }, 200);
     return () => clearInterval(interval);
-  }, [isPlaying]);
+  }, [isPlaying, visible]);
 
   return (
-    <div className="w-full glass-card-elevated-frost rounded-3xl p-5 sm:p-7 md:p-8 border-white shadow-[0_40px_100px_rgba(79,70,229,0.15)] relative overflow-hidden text-left">
+    <div ref={ref} className="w-full glass-card-elevated-frost rounded-3xl p-5 sm:p-7 md:p-8 border-white shadow-[0_40px_100px_rgba(79,70,229,0.15)] relative overflow-hidden text-left">
       {/* Top Traffic Lights Header Bar */}
-      <div className="flex items-center justify-between pb-4 border-b border-indigo-100 mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between pb-4 border-b border-indigo-100 mb-6">
         <div className="flex items-center space-x-2">
           <div className="w-3 h-3 rounded-full bg-rose-400" />
           <div className="w-3 h-3 rounded-full bg-amber-400" />
           <div className="w-3 h-3 rounded-full bg-emerald-400" />
           <span className="text-xs font-mono font-bold text-[#4338CA] ml-2">
-            Meetrix Diarization & Speech Studio
+            Meetrix Diarization & Speech Studio ? Sample
           </span>
         </div>
 
@@ -82,8 +77,8 @@ export function LiveAudioDiarizationStudio() {
               1. MULTI-SPEAKER AUDIO STREAM
             </span>
             <div className="flex items-center space-x-1.5 text-xs text-emerald-700 font-mono font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-              <span>0:14s LIVE STREAM</span>
+              <span className={`w-1.5 h-1.5 rounded-full bg-emerald-500 ${isPlaying && visible ? 'animate-ping' : ''}`} />
+              <span>Sample playback</span>
             </div>
           </div>
 
@@ -113,7 +108,8 @@ export function LiveAudioDiarizationStudio() {
 
                 <div className="flex items-center space-x-1">
                   <button
-                    onClick={() => setActiveSpeaker('speaker1')}
+                    aria-pressed={activeSpeaker === 'speaker1'}
+                    onClick={() => setProgress(0)}
                     className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase transition ${
                       activeSpeaker === 'speaker1'
                         ? 'bg-indigo-100 text-[#3730A3] border border-indigo-300'
@@ -123,7 +119,8 @@ export function LiveAudioDiarizationStudio() {
                     Speaker 0
                   </button>
                   <button
-                    onClick={() => setActiveSpeaker('speaker2')}
+                    aria-pressed={activeSpeaker === 'speaker2'}
+                    onClick={() => setProgress(51)}
                     className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase transition ${
                       activeSpeaker === 'speaker2'
                         ? 'bg-teal-100 text-teal-800 border border-teal-300'
@@ -137,18 +134,18 @@ export function LiveAudioDiarizationStudio() {
 
               {/* Dynamic Waveform Visualizer */}
               <div className="bg-slate-50/70 p-3 rounded-xl border border-slate-100 space-y-2">
-                <div className="flex items-center space-x-1 h-9">
+                <div className="flex items-center space-x-1 h-9 motion-waveform" data-playing={isPlaying && visible}>
                   {(activeSpeaker === 'speaker1'
                     ? [40, 75, 30, 85, 95, 50, 80, 100, 65, 85, 55, 90, 75, 45, 65, 90, 70, 45, 85, 95, 60, 35, 75, 90, 50]
                     : [60, 45, 80, 95, 55, 70, 90, 65, 100, 45, 80, 90, 85, 55, 70, 95, 50, 75, 90, 65, 45, 85, 95, 55, 75]
                   ).map((h, i) => (
                     <div
                       key={i}
-                      className={`flex-1 rounded-full transition-all duration-300 ${
+                      className={`motion-wave flex-1 rounded-full transition-all duration-300 ${
                         isPlaying
                           ? activeSpeaker === 'speaker1'
-                            ? 'bg-gradient-to-t from-[#3730A3] to-[#6366F1] animate-pulse'
-                            : 'bg-gradient-to-t from-[#0F766E] to-[#0D9488] animate-pulse'
+                            ? 'bg-gradient-to-t from-[#3730A3] to-[#6366F1]'
+                            : 'bg-gradient-to-t from-[#0F766E] to-[#0D9488]'
                           : 'bg-indigo-200'
                       }`}
                       style={{ height: `${h}%`, animationDelay: `${i * 60}ms` }}
@@ -166,6 +163,11 @@ export function LiveAudioDiarizationStudio() {
               </div>
             </div>
 
+            <p key={activeSpeaker} className="text-xs leading-relaxed text-[#475569]">
+              <TextGenerateEffect text={activeSpeaker === 'speaker1'
+                ? 'I?ll verify the database schema migration before Friday.'
+                : 'I?ll check that the Slack webhooks fire during the migration.'} />
+            </p>
             <div className="flex items-center justify-between pt-3 border-t border-indigo-100 text-xs font-sans text-[#64748B]">
               <span className="text-[10px] font-mono font-semibold text-[#475569]">Diarization: Whisper v3</span>
               <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
@@ -201,7 +203,7 @@ export function LiveAudioDiarizationStudio() {
                   PostgreSQL Migration & Webhook Dispatch
                 </h4>
                 <p className="text-xs font-sans text-[#475569] font-medium leading-relaxed bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
-                  "Sarah Chen and Alex Rivera agreed to deploy the initial database migration to PostgreSQL and verify Slack webhooks by Friday EOD."
+                  &ldquo;Sarah Chen and Alex Rivera agreed to deploy the initial database migration to PostgreSQL and verify Slack webhooks by Friday EOD.&rdquo;
                 </p>
               </div>
             </div>

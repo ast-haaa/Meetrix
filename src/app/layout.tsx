@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { Fraunces, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
+import './motion.css';
 import { I18nProvider } from '@/i18n/I18nContext';
 import { MainContentLayout } from '@/components/layout/MainContentLayout';
 import { MeetingAssistantWidget } from '@/components/chat/MeetingAssistantWidget';
+import SplashCursor from '@/components/ui/SplashCursor';
 
 const fraunces = Fraunces({
   subsets: ['latin'],
@@ -40,6 +42,23 @@ export default function RootLayout({
           <MainContentLayout>{children}</MainContentLayout>
           <MeetingAssistantWidget />
         </I18nProvider>
+        <SplashCursor
+          colors={['#a855f7']}
+          rainbow={false}
+          size={1}
+          force={1}
+          swirl={3}
+          trail={1}
+          clickSplash
+          colorSpeed={1}
+          intensity={1}
+          momentum={1}
+          shading={1}
+          glow={0}
+          quality="high"
+          intro
+          contained={false}
+        />
       </body>
     </html>
   );

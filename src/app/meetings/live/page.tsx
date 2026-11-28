@@ -1,5 +1,7 @@
 'use client';
 
+import { MicSpectrum } from '@/components/meetings/MicSpectrum';
+
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -28,6 +30,7 @@ export default function LiveMeetingPage() {
   const [chunkDuration, setChunkDuration] = useState<number>(12);
 
   // Recording state
+  const [micStream, setMicStream] = useState<MediaStream | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [meetingId, setMeetingId] = useState<string | null>(null);
   const [timerSeconds, setTimerSeconds] = useState(0);
@@ -92,6 +95,7 @@ export default function LiveMeetingPage() {
       // 2. Request user microphone access
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      setMicStream(stream);
 
       // 3. Setup MediaRecorder with best browser audio MIME type
       let mimeType = 'audio/webm';
@@ -149,6 +153,7 @@ export default function LiveMeetingPage() {
       console.error('Failed to start recording:', err);
       setMicPermissionError(err.message || 'Microphone access denied. Please allow microphone permissions.');
       setIsRecording(false);
+    setMicStream(null);
     }
   };
 
@@ -340,18 +345,7 @@ export default function LiveMeetingPage() {
                   <Volume2 className="w-5 h-5 text-[#4F46E5]" />
                   <span>Mic Spectrum</span>
                 </div>
-                <div className="flex items-center gap-1.5 h-10 flex-1 justify-center px-4">
-                  {[40, 75, 30, 90, 60, 100, 45, 80, 35, 95, 65, 85, 50, 70, 40].map((h, i) => (
-                    <span
-                      key={i}
-                      className="w-2 bg-gradient-to-t from-[#4F46E5] to-rose-500 rounded-full animate-pulse"
-                      style={{
-                        height: `${Math.max(20, (h * (timerSeconds % 4 + 1)) % 100)}%`,
-                        animationDuration: `${0.4 + (i % 5) * 0.2}s`,
-                      }}
-                    />
-                  ))}
-                </div>
+                <MicSpectrum stream={micStream} />
               </div>
 
               <div className="p-5 rounded-2xl bg-white border border-indigo-100 space-y-2 text-xs font-mono shadow-sm">

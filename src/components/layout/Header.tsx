@@ -166,7 +166,7 @@ export function Header() {
 
             {/* Inline Dropdown Results */}
             {searchFocused && (
-              <div className="absolute top-full left-0 right-0 mt-2 rounded-2xl bg-white/98 backdrop-blur-xl border border-indigo-100 shadow-[0_20px_60px_rgba(79,70,229,0.15)] z-50 overflow-hidden">
+              <div className="motion-dropdown absolute top-full left-0 right-0 mt-2 rounded-2xl bg-white/98 backdrop-blur-xl border border-indigo-100 shadow-[0_20px_60px_rgba(79,70,229,0.15)] z-50 overflow-hidden">
                 {searchQuery.trim() === '' ? (
                   <div className="p-3 space-y-1">
                     <p className="text-[10px] font-mono text-[#64748B] font-bold uppercase tracking-wider px-1 pb-1">Quick Navigation</p>
@@ -258,7 +258,7 @@ export function Header() {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2.5 w-80 rounded-2xl bg-white/98 backdrop-blur-xl border border-indigo-100 shadow-[0_20px_60px_rgba(79,70,229,0.18)] p-4 space-y-3 z-50 animate-in fade-in slide-in-from-top-2">
+              <div className="motion-dropdown absolute right-0 mt-2.5 w-80 rounded-2xl bg-white/98 backdrop-blur-xl border border-indigo-100 shadow-[0_20px_60px_rgba(79,70,229,0.18)] p-4 space-y-3 z-50 animate-in fade-in slide-in-from-top-2">
                 <div className="flex items-center justify-between border-b border-indigo-100 pb-2.5">
                   <span className="text-xs font-sans font-bold text-[#1E1B4B]">System Notifications</span>
                   <span className="text-[10px] font-mono font-bold text-[#4338CA] bg-indigo-50 px-2 py-0.5 rounded-full">2 Unread</span>
