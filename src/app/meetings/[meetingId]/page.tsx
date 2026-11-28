@@ -15,6 +15,20 @@ import {
 } from 'lucide-react';
 import { MOCK_MEETINGS } from '@/lib/mockData';
 
+function getCleanSpeakerName(speakerLabel?: string, ownerName?: string | null): string {
+  if (ownerName && ownerName.trim()) return ownerName.trim();
+  if (!speakerLabel) return 'Speaker';
+  const bracketMatch = speakerLabel.match(/\(([^)]+)\)/);
+  if (bracketMatch && bracketMatch[1]?.trim()) {
+    return bracketMatch[1].trim();
+  }
+  if (speakerLabel.startsWith('SPEAKER_')) {
+    const num = parseInt(speakerLabel.replace('SPEAKER_', ''), 10);
+    return isNaN(num) ? speakerLabel : `Speaker ${num + 1}`;
+  }
+  return speakerLabel;
+}
+
 export default function MeetingDetailPage() {
   const params = useParams();
   const meetingId = params?.meetingId as string;
@@ -47,6 +61,11 @@ export default function MeetingDetailPage() {
   const decisions = meeting.decisions || defaultMeeting.decisions || [];
   const actionItems = meeting.actionItems || defaultMeeting.actionItems || [];
 
+  const speakerIdToNameMap: Record<string, string> = {};
+  speakers.forEach((s: any) => {
+    speakerIdToNameMap[s.id] = getCleanSpeakerName(s.speakerLabel, s.owner?.name);
+  });
+
   return (
     <div className="space-y-8 select-none font-sans pb-24">
       {/* Meeting Header Banner */}
@@ -77,22 +96,37 @@ export default function MeetingDetailPage() {
           </div>
         </div>
 
-        {/* Diarized Speakers Mapper Bar */}
-        <div className="pt-4 border-t border-indigo-100 flex items-center space-x-4 overflow-x-auto">
-          <span className="text-xs font-mono font-bold text-[#64748B] uppercase whitespace-nowrap">Diarized Owners:</span>
-          {speakers.map((spk: any) => (
-            <div
-              key={spk.id}
-              className="px-3.5 py-1.5 rounded-2xl bg-white border border-indigo-100 flex items-center space-x-2 shrink-0 text-xs text-[#1E1B4B] shadow-sm"
-            >
-              <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#3730A3] to-[#4F46E5] text-white text-[9px] font-bold flex items-center justify-center shrink-0 font-mono">
-                {(spk.owner?.name || spk.speakerLabel).charAt(0).toUpperCase()}
+        {/* Identified Speakers Bar */}
+        <div className="pt-4 border-t border-indigo-100 flex items-center space-x-3 overflow-x-auto">
+          <span className="text-xs font-mono font-bold text-[#64748B] uppercase whitespace-nowrap">Speakers:</span>
+          {speakers.map((spk: any) => {
+            const hasOwner = Boolean(spk.owner?.name);
+            const displayName = getCleanSpeakerName(spk.speakerLabel, spk.owner?.name);
+            const badgeText = hasOwner ? 'Team Member' : 'Guest Speaker';
+            const badgeStyle = hasOwner
+              ? 'bg-indigo-50 text-[#4F46E5] border border-indigo-100'
+              : 'bg-slate-100 text-[#475569] border border-slate-200/60';
+
+            const speakerIdToNameMap: Record<string, string> = {};
+  speakers.forEach((s: any) => {
+    speakerIdToNameMap[s.id] = getCleanSpeakerName(s.speakerLabel, s.owner?.name);
+  });
+
+  return (
+              <div
+                key={spk.id}
+                className="px-3.5 py-1.5 rounded-2xl bg-white border border-indigo-100 flex items-center space-x-2.5 shrink-0 text-xs text-[#1E1B4B] shadow-sm"
+              >
+                <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#3730A3] to-[#4F46E5] text-white text-[9px] font-bold flex items-center justify-center shrink-0 font-mono">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+                <span className="font-bold text-[#1E1B4B]">{displayName}</span>
+                <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-sans font-medium ${badgeStyle}`}>
+                  {badgeText}
+                </span>
               </div>
-              <span className="font-bold text-[#1E1B4B]">{spk.speakerLabel}</span>
-              <span className="text-[#64748B]">→</span>
-              <span className="text-[#4F46E5] font-bold">{spk.owner?.name || 'Unassigned'}</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -137,6 +171,7 @@ export default function MeetingDetailPage() {
         <div className="space-y-3">
           {utterances.map((utt: any) => {
             const isActive = activeUtteranceId === utt.id;
+            const speakerName = speakerIdToNameMap[utt.speakerId] || getCleanSpeakerName(utt.speakerName || utt.speakerLabel);
 
             return (
               <div
@@ -149,7 +184,7 @@ export default function MeetingDetailPage() {
                 }`}
               >
                 <div className="flex items-center justify-between text-xs mb-1.5 font-mono">
-                  <span className="font-bold text-[#4F46E5]">{utt.speakerName || utt.speakerLabel}</span>
+                  <span className="font-bold text-[#4F46E5]">{speakerName}</span>
                   <span className="text-[#64748B]">
                     {utt.startTime}s - {utt.endTime}s
                   </span>

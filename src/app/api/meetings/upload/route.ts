@@ -89,6 +89,28 @@ export async function POST(req: NextRequest) {
       recordTiming(timings, 'extraction', extractionStart);
       const persistenceStart = performance.now();
 
+      // Update speaker identities with names extracted from conversational context
+      if (extraction.speakerIdentities && typeof extraction.speakerIdentities === 'object') {
+        for (const [rawLabel, inferredName] of Object.entries(extraction.speakerIdentities)) {
+          if (inferredName && typeof inferredName === 'string' && inferredName.trim()) {
+            const cleanName = inferredName.trim();
+            const matchedOwner = await prisma.owner.findFirst({
+              where: {
+                organizationId,
+                name: { contains: cleanName },
+              },
+            });
+            await prisma.meetingSpeaker.updateMany({
+              where: { meetingId: meeting.id, speakerLabel: rawLabel },
+              data: {
+                speakerLabel: cleanName,
+                ...(matchedOwner ? { ownerId: matchedOwner.id } : {}),
+              },
+            });
+          }
+        }
+      }
+
       // Store Extracted Decisions in Database
       for (const dec of extraction.decisions) {
         await prisma.decision.create({

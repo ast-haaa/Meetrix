@@ -154,8 +154,30 @@ export async function processAndPersistMeetingAudio(
   const persistenceStart = performance.now();
   const speakerMap: { [label: string]: string } = {};
 
+  // Automatically match speakers to organization team member profiles
+  const meetingRecord = await prisma.meeting.findUnique({
+    where: { id: meetingId },
+    select: { organizationId: true },
+  });
+
+  const orgOwners = meetingRecord?.organizationId
+    ? await prisma.owner.findMany({ where: { organizationId: meetingRecord.organizationId } })
+    : [];
+
+  const resolveOwnerId = (speakerLabel: string): string | null => {
+    const cleanLabel = speakerLabel.toLowerCase();
+    for (const owner of orgOwners) {
+      const ownerName = owner.name.toLowerCase();
+      if (cleanLabel.includes(ownerName)) return owner.id;
+      const firstName = ownerName.split(' ')[0];
+      if (firstName.length >= 3 && cleanLabel.includes(firstName)) return owner.id;
+    }
+    return null;
+  };
+
   for (const utt of result.utterances) {
     if (!speakerMap[utt.speakerLabel]) {
+      const matchedOwnerId = resolveOwnerId(utt.speakerLabel);
       const speaker = await prisma.meetingSpeaker.upsert({
         where: {
           meetingId_speakerLabel: {
@@ -163,10 +185,13 @@ export async function processAndPersistMeetingAudio(
             speakerLabel: utt.speakerLabel,
           },
         },
-        update: {},
+        update: {
+          ...(matchedOwnerId ? { ownerId: matchedOwnerId } : {}),
+        },
         create: {
           meetingId,
           speakerLabel: utt.speakerLabel,
+          ownerId: matchedOwnerId,
         },
       });
       speakerMap[utt.speakerLabel] = speaker.id;

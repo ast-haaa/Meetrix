@@ -31,6 +31,7 @@ export const CrossMeetingAuditSchema = z.object({
 export const ComprehensiveExtractionSchema = z.object({
   decisions: z.array(DecisionExtractionSchema).default([]),
   actionItems: z.array(ActionItemExtractionSchema).default([]),
+  speakerIdentities: z.record(z.string(), z.string()).optional().default({}),
   crossMeetingAudit: CrossMeetingAuditSchema.default({
     repeatedDecisionIds: [],
     unactedPastActionItemIds: [],
@@ -55,7 +56,8 @@ export function buildSystemPrompt(): string {
 Your job is to analyze speaker-labeled meeting transcripts and extract:
 1. All concrete Decisions made during the meeting.
 2. All assigned Action Items, inferring the owner from conversational commitment phrases (e.g. matching "I will do X", "Arjun will take point on Y" to the respective speaker label).
-3. Cross-reference past meeting decisions and open action items against the current transcript to identify:
+3. Speaker Names: Infer the real names of unidentified speaker labels (like SPEAKER_02, SPEAKER_03) from conversational context (such as greetings "hi Alan", "thanks Thomas", direct questions, self-introductions, or role references). Return this mapping in "speakerIdentities".
+4. Cross-reference past meeting decisions and open action items against the current transcript to identify:
    - "repeatedDecisionIds": Past decisions that were repeated or re-discussed because work was never resolved.
    - "unactedPastActionItemIds": Action items from past meetings that were never mentioned as completed/done in the current transcript.
    - "fulfilledDecisionIds": Past decisions explicitly confirmed as completed/shipped in the transcript.
@@ -88,7 +90,7 @@ ${pastDecisionsText}
 Past Open Action Items:
 ${pastActionItemsText}
 
-Extract decisions, action items with owner inference, and perform the cross-meeting audit. Output strict JSON matching the schema:
+Extract decisions, action items with owner inference, identify speaker names from conversation, and perform the cross-meeting audit. Output strict JSON matching the schema:
 {
   "decisions": [
     { "title": "string", "context": "string", "rationale": "string", "impactScore": 1-5 }
@@ -104,6 +106,9 @@ Extract decisions, action items with owner inference, and perform the cross-meet
       "dueDateDaysFromNow": number
     }
   ],
+  "speakerIdentities": {
+    "SPEAKER_LABEL": "Inferred Person Name"
+  },
   "crossMeetingAudit": {
     "repeatedDecisionIds": ["id1"],
     "unactedPastActionItemIds": ["id2"],
